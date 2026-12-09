@@ -10,6 +10,7 @@ import "@fontsource/caveat/700.css";
 import "@fontsource/homemade-apple";
 import "./globals.css";
 import { SITE } from "@/lib/site";
+import MetaPixel from "@/components/MetaPixel";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE.url),
@@ -35,6 +36,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         {children}
         <Analytics />
+        <MetaPixel />
       </body>
     </html>
   );

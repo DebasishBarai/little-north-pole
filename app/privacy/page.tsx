@@ -28,12 +28,17 @@ export default function Privacy() {
           <b>Basic, anonymous usage data</b> such as pages visited, collected by Vercel Web Analytics (no cookies) and by the Ship or Die hackathon traffic checker, which counts
           visits so the contest can verify traffic sources.
         </li>
+        <li>
+          <b>Advertising measurement:</b> we use the Meta Pixel, which sets cookies and tells Meta (Facebook and Instagram) which pages you visited, when you started checkout and
+          when an order was completed, with its price. It helps us see whether our ads work and show them to people likely to be interested. We never send your child&apos;s
+          details or your email to Meta. You can control this in your browser&apos;s cookie settings or in your Facebook ad preferences.
+        </li>
       </ul>
 
       <h2>How we use it</h2>
       <p>
         We use your child&apos;s details only to make your video and printables, and your email only to deliver your order and answer support questions. We do not send marketing
-        emails, we do not create accounts, and we never sell or share your information for advertising.
+        emails, we do not create accounts, and we never sell your information. Apart from the Meta Pixel measurement described above, we do not share it for advertising.
       </p>
 
       <h2>Where it is stored</h2>

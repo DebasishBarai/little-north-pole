@@ -4,5 +4,5 @@ export const SITE = {
   email: process.env.NEXT_PUBLIC_SUPPORT_EMAIL || "hello@littlenorthpole.com",
   owner: "Debasish Barai",
   location: "West Bengal, India",
-  updated: "November 21, 2026",
+  updated: "December 9, 2026",
 };
