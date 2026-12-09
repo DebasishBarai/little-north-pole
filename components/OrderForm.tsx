@@ -3,6 +3,7 @@ import { useState } from "react";
 import LetterSheet from "./LetterSheet";
 import VideoPlayer from "./VideoPlayer";
 import { emptyKid, Kid, LIMITS, MAX_KIDS, SAMPLE_KID, validateKids } from "@/lib/letter";
+import { PRICE, track } from "@/lib/pixel";
 
 type FieldDef = { key: keyof Kid; label: string; placeholder: string; hint?: string; optional?: boolean; half?: boolean };
 
@@ -73,6 +74,7 @@ export default function OrderForm() {
       });
       const data = await res.json();
       if (!res.ok || !data.url) throw new Error(data.error || "Something went wrong.");
+      track("InitiateCheckout", { value: kids.length > 1 ? PRICE.family : PRICE.single, currency: "USD", num_items: 1 });
       window.location.href = data.url;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");

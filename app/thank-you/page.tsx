@@ -1,5 +1,7 @@
 import Link from "next/link";
-import { getPurchase, kidsFromPurchase } from "@/lib/polar";
+import { getPurchase, kidsFromPurchase, PRODUCTS } from "@/lib/polar";
+import { PRICE } from "@/lib/pixel";
+import PixelPurchase from "@/components/PixelPurchase";
 import { SITE } from "@/lib/site";
 import OrderVideos from "@/components/OrderVideos";
 
@@ -74,6 +76,7 @@ export default async function ThankYou({ searchParams }: { searchParams: Promise
 
   return (
     <Shell>
+      <PixelPurchase id={purchase.id} value={purchase.productId === PRODUCTS.family ? PRICE.family : PRICE.single} />
       <div className="label text-berry">Special delivery</div>
       <h1 className="mt-3 font-display text-5xl leading-tight">Santa&apos;s video for {nameText} is ready.</h1>
       <p className="mt-5 text-lg text-ink/70">Bookmark this page. Your links keep working, so you can watch, download and print again anytime.</p>
