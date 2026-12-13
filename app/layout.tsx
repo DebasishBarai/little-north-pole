@@ -11,6 +11,7 @@ import "@fontsource/homemade-apple";
 import "./globals.css";
 import { SITE } from "@/lib/site";
 import MetaPixel from "@/components/MetaPixel";
+import { PIXEL_ID } from "@/lib/pixel";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE.url),
@@ -31,12 +32,19 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en">
       <head>
+        {PIXEL_ID && (
+          <>
+            {/* Warm up the connections the pixel needs, so PageView goes out right after hydration */}
+            <link rel="preconnect" href="https://connect.facebook.net" />
+            <link rel="dns-prefetch" href="https://www.facebook.com" />
+          </>
+        )}
         <script defer src="https://www.ship-or-die.com/hackathon/verify.js" data-site="986189b0c8b02d20bd762b98cb28d9ffdf6a7398"></script>
       </head>
       <body>
+        <MetaPixel />
         {children}
         <Analytics />
-        <MetaPixel />
       </body>
     </html>
   );

@@ -89,6 +89,13 @@ body {
 }
 .settle { animation: settle 1.1s cubic-bezier(.2,.7,.2,1) both; }
 
+/* Sections under the hero are not laid out until they near the viewport. On a phone this keeps
+   their work off the first screen, including the handwriting and script fonts only they use. */
+.below-fold {
+  content-visibility: auto;
+  contain-intrinsic-size: auto var(--cis, 900px);
+}
+
 /* the letter preview scales with its own width */
 .sheet {
   container-type: inline-size;

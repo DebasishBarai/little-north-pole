@@ -38,6 +38,11 @@ const F = {
 
 export const FONT_LOADS = [F.serif(40), F.hand(40), F.hand(40, 700), F.script(40), F.mono(20), F.mono(20, 400)];
 
+export async function loadVideoFonts() {
+  if (typeof document === "undefined" || !document.fonts) return;
+  await Promise.all(FONT_LOADS.map((f) => document.fonts.load(f).catch(() => null)));
+}
+
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const prog = (t: number, a: number, b: number) => clamp((t - a) / (b - a));
 const easeOut = (x: number) => 1 - Math.pow(1 - clamp(x), 3);
