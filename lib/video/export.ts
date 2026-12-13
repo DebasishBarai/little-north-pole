@@ -3,13 +3,10 @@
 // Fallback: MediaRecorder capturing a real-time playback.
 import { Muxer, ArrayBufferTarget } from "mp4-muxer";
 import type { Kid } from "../letter";
-import { draw, DURATION, FPS, H, W, FONT_LOADS } from "./scene";
+import { draw, DURATION, FPS, H, W, loadVideoFonts } from "./scene";
 import { scheduleSoundtrack } from "./audio";
 
-export async function loadVideoFonts() {
-  if (typeof document === "undefined" || !document.fonts) return;
-  await Promise.all(FONT_LOADS.map((f) => document.fonts.load(f).catch(() => null)));
-}
+export { loadVideoFonts };
 
 type Progress = (p: number, label?: string) => void;
 const SR = 48000;

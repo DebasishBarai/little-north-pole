@@ -1,15 +1,35 @@
 "use client";
-import { useState } from "react";
+import dynamic from "next/dynamic";
+import { useEffect, useRef, useState } from "react";
 import LetterSheet from "./LetterSheet";
-import VideoPlayer from "./VideoPlayer";
 import { emptyKid, Kid, LIMITS, MAX_KIDS, SAMPLE_KID, validateKids } from "@/lib/letter";
 import { PRICE, track } from "@/lib/pixel";
 
+// The live preview player (canvas renderer + soundtrack) is below the fold on phones,
+// so its code and fonts load only when the preview is about to scroll into view.
+const PreviewPlaceholder = () => <div className="aspect-video w-full rounded-md bg-[#081826] shadow-[0_30px_60px_-20px_rgba(0,0,0,.55)]" />;
+const VideoPlayer = dynamic(() => import("./VideoPlayer"), { ssr: false, loading: PreviewPlaceholder });
+
+function useNearViewport<T extends Element>() {
+  const ref = useRef<T>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || near) return;
+    if (typeof IntersectionObserver === "undefined") return setNear(true);
+    const io = new IntersectionObserver(([e]) => e.isIntersecting && setNear(true), { rootMargin: "600px 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [near]);
+  return [ref, near] as const;
+}
+
 type FieldDef = { key: keyof Kid; label: string; placeholder: string; hint?: string; optional?: boolean; half?: boolean };
 
+// Required fields first. The optional ones sit behind an "Add hometown, age, pet" link so a phone user
+// only has to fill three boxes before paying.
 const FIELDS: FieldDef[] = [
-  { key: "name", label: "First name", placeholder: "Emma", half: true },
-  { key: "age", label: "Age", placeholder: "6", half: true, optional: true },
+  { key: "name", label: "First name", placeholder: "Emma" },
   {
     key: "deed",
     label: "One good thing they did this year",
@@ -17,9 +37,10 @@ const FIELDS: FieldDef[] = [
     hint: "Write it the way Santa would say it to them. Start with a word like helped, shared, tried or was brave.",
   },
   { key: "wish", label: "What they're wishing for", placeholder: "a sparkly purple bike with a bell" },
-  { key: "goal", label: "Something they're working on", placeholder: "being brave at the dentist", optional: true },
-  { key: "city", label: "Hometown", placeholder: "Austin, Texas", half: true, optional: true },
+  { key: "city", label: "Hometown", placeholder: "Austin, Texas", optional: true },
+  { key: "age", label: "Age", placeholder: "6", half: true, optional: true },
   { key: "pet", label: "Pet's name", placeholder: "Biscuit", half: true, optional: true },
+  { key: "goal", label: "Something they're working on", placeholder: "being brave at the dentist", optional: true },
 ];
 
 export default function OrderForm() {
@@ -29,6 +50,8 @@ export default function OrderForm() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [view, setView] = useState<"video" | "letter">("video");
+  const [more, setMore] = useState(false);
+  const [previewRef, previewNear] = useNearViewport<HTMLDivElement>();
 
   const kid = kids[active];
   const family = kids.length > 1;
@@ -66,6 +89,9 @@ export default function OrderForm() {
     }
     setBusy(true);
     setError("");
+    // Fire as soon as the buyer commits, so the pixel request is already out while
+    // the checkout session is being created and before the page navigates away.
+    track("InitiateCheckout", { value: kids.length > 1 ? PRICE.family : PRICE.single, currency: "USD", num_items: 1 });
     try {
       const res = await fetch("/api/checkout", {
         method: "POST",
@@ -74,7 +100,6 @@ export default function OrderForm() {
       });
       const data = await res.json();
       if (!res.ok || !data.url) throw new Error(data.error || "Something went wrong.");
-      track("InitiateCheckout", { value: kids.length > 1 ? PRICE.family : PRICE.single, currency: "USD", num_items: 1 });
       window.location.href = data.url;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
@@ -118,13 +143,14 @@ export default function OrderForm() {
         </div>
 
         <div className="grid grid-cols-2 gap-x-6 gap-y-6">
-          {FIELDS.map((f) => (
+          {FIELDS.filter((f) => !f.optional || more).map((f) => (
             <label key={f.key} className={f.half ? "col-span-1" : "col-span-2"}>
               <span className="label text-pine-2">
                 {f.label}
                 {f.optional && <span className="ml-2 font-normal normal-case tracking-normal text-ink/45">optional</span>}
               </span>
               <input
+                id={f.key === "name" ? "kid-name" : undefined}
                 className="field"
                 value={kid[f.key]}
                 maxLength={LIMITS[f.key]}
@@ -135,6 +161,16 @@ export default function OrderForm() {
               {f.hint && <span className="mt-1.5 block text-[15px] italic leading-snug text-ink/60">{f.hint}</span>}
             </label>
           ))}
+          {!more && (
+            <button
+              type="button"
+              onClick={() => setMore(true)}
+              className="col-span-2 -mt-1 text-left font-mono text-sm font-bold text-berry"
+            >
+              <span className="underline decoration-berry/40 underline-offset-4">+ Add hometown, age, pet and more</span>{" "}
+              <span className="font-normal text-ink/55">(optional, makes it even more personal)</span>
+            </button>
+          )}
           <label className="col-span-2">
             <span className="label text-pine-2">
               Your email <span className="ml-2 font-normal normal-case tracking-normal text-ink/45">for your receipt</span>
@@ -184,7 +220,7 @@ export default function OrderForm() {
           <span className="font-hand text-xl text-berry">updates as you type ↓</span>
         </div>
         {view === "video" ? (
-          <VideoPlayer kid={previewKid} watermark posterAt={11.5} />
+          <div ref={previewRef}>{previewNear ? <VideoPlayer kid={previewKid} watermark posterAt={11.5} /> : <PreviewPlaceholder />}</div>
         ) : (
           <div className="rotate-[1.2deg]">
             <LetterSheet kid={previewKid} variant={active} watermark />

@@ -1,9 +1,8 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Kid } from "@/lib/letter";
-import { draw, DURATION, H, W } from "@/lib/video/scene";
+import { draw, DURATION, H, W, loadVideoFonts } from "@/lib/video/scene";
 import { scheduleSoundtrack } from "@/lib/video/audio";
-import { exportVideo, loadVideoFonts } from "@/lib/video/export";
 
 type Props = { kid: Kid; watermark?: boolean; allowDownload?: boolean; posterAt?: number; className?: string };
 
@@ -87,6 +86,8 @@ export default function VideoPlayer({ kid, watermark = false, allowDownload = fa
     setState("idle");
     setExporting({ p: 0, label: "Warming up the sleigh..." });
     try {
+      // The encoder (mp4-muxer) is only needed here, so it loads on demand.
+      const { exportVideo } = await import("@/lib/video/export");
       const { blob, ext } = await exportVideo(kidRef.current, (p, label) => setExporting({ p, label: label ?? "" }));
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
