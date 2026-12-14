@@ -32,8 +32,8 @@ const INSIDE = [
 ];
 
 const STEPS = [
-  ["Tell Santa about them", "A name, one good thing they did this year and what they're hoping for. Two minutes, tops."],
-  ["Watch it come to life", "The video and letter previews update as you type, so you see exactly what Santa will say."],
+  ["Tell Santa about them", "Their first name to start. Right after checkout, one good thing they did this year and what they're hoping for. Two minutes, tops."],
+  ["Watch it come to life", "The preview shows their name as you type, and the full video is made the moment you've told Santa about them."],
   ["Play it tonight", "Download the MP4 and the printables right after checkout. Cast it to the TV and watch their face."],
 ];
 
@@ -166,7 +166,7 @@ export default function Home() {
           <div className="mb-12 max-w-2xl">
             <div className="label text-berry">Santa&apos;s mail slot</div>
             <h2 className="mt-3 font-display text-4xl leading-tight sm:text-5xl">Tell Santa about your little one.</h2>
-            <p className="mt-4 text-lg text-ink/70">The more specific the good deed, the more magical the video. &ldquo;Helped Grandma carry the groceries&rdquo; beats &ldquo;was good&rdquo;.</p>
+            <p className="mt-4 text-lg text-ink/70">Just their first name and your email for now. Right after checkout you&apos;ll tell Santa their good deed and wish, and the video is made on the spot.</p>
           </div>
           <OrderForm />
         </div>

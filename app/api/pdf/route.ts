@@ -1,5 +1,5 @@
 import { renderPack } from "@/lib/pdf";
-import { SAMPLE_KID } from "@/lib/letter";
+import { hasDetails, SAMPLE_KID } from "@/lib/letter";
 import { getPurchase, kidsFromPurchase } from "@/lib/polar";
 
 export const runtime = "nodejs";
@@ -28,8 +28,11 @@ export async function GET(req: Request) {
   if (!purchase) return new Response("We couldn't find that order.", { status: 404 });
   if (purchase.state !== "paid") return new Response("This payment hasn't completed yet.", { status: 402 });
 
-  const kids = kidsFromPurchase(purchase);
+  const kids = await kidsFromPurchase(purchase);
   if (!kids) return new Response("This order has no letter details. Please reply to your receipt email.", { status: 422 });
+  if (!kids.every(hasDetails)) {
+    return new Response("Santa still needs a few details. Fill them in on your order page, then download the PDF.", { status: 409 });
+  }
 
   const bytes = await renderPack(kids);
   const names = kids.map((k) => k.name.replace(/[^A-Za-z0-9]/g, "")).filter(Boolean).join("-") || "Your-Child";

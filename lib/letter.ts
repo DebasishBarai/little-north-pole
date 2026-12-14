@@ -12,6 +12,8 @@ export type Kid = {
 
 export const MAX_KIDS = 4;
 
+export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export const LIMITS: Record<keyof Kid, number> = {
   name: 24,
   age: 2,
@@ -69,13 +71,22 @@ export function sanitizeKid(raw: unknown): Kid {
   return kid;
 }
 
-export function validateKids(raw: unknown): { kids: Kid[]; error?: string } {
+// Everything except the name is collected after payment, on the thank-you page.
+export const DETAIL_FIELDS = ["age", "deed", "goal", "wish", "pet", "city"] as const satisfies readonly (keyof Kid)[];
+export type KidDetails = Pick<Kid, (typeof DETAIL_FIELDS)[number]>;
+
+// The video and letter need a good deed and a wish. The rest is optional.
+export const hasDetails = (kid: Kid) => Boolean(kid.deed && kid.wish);
+
+// Before checkout only names are required (requireDetails: false). After checkout the deed and wish are too.
+export function validateKids(raw: unknown, { requireDetails = true } = {}): { kids: Kid[]; error?: string } {
   if (!Array.isArray(raw) || raw.length === 0) return { kids: [], error: "Add at least one child." };
   if (raw.length > MAX_KIDS) return { kids: [], error: `Up to ${MAX_KIDS} children per order.` };
   const kids = raw.map(sanitizeKid);
   for (const [i, k] of kids.entries()) {
-    const who = kids.length > 1 ? `Child ${i + 1}: ` : "";
+    const who = kids.length > 1 ? `${k.name || `Child ${i + 1}`}: ` : "";
     if (!k.name) return { kids, error: `${who}please add a first name.` };
+    if (!requireDetails) continue;
     if (!k.deed) return { kids, error: `${who}please add one good thing they did this year.` };
     if (!k.wish) return { kids, error: `${who}please add what they are wishing for.` };
   }
