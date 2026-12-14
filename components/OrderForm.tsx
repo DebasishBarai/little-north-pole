@@ -2,8 +2,8 @@
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import LetterSheet from "./LetterSheet";
-import { emptyKid, Kid, LIMITS, MAX_KIDS, SAMPLE_KID, validateKids } from "@/lib/letter";
-import { PRICE, track } from "@/lib/pixel";
+import { EMAIL_RE, emptyKid, Kid, LIMITS, MAX_KIDS, SAMPLE_KID, validateKids } from "@/lib/letter";
+import { once, PRICE, track, trackCustom } from "@/lib/pixel";
 
 // The live preview player (canvas renderer + soundtrack) is below the fold on phones,
 // so its code and fonts load only when the preview is about to scroll into view.
@@ -24,25 +24,20 @@ function useNearViewport<T extends Element>() {
   return [ref, near] as const;
 }
 
-type FieldDef = { key: keyof Kid; label: string; placeholder: string; hint?: string; optional?: boolean; half?: boolean };
+// Funnel events. ViewContent fires when the form scrolls into view, FormStart on the first focus of a
+// name field. Focusing a name field means the form is on screen, so FormStart always sends ViewContent
+// first if the observer hasn't yet (e.g. the hero button focuses the field before the scroll finishes).
+const viewContent = () =>
+  once("ViewContent", () => track("ViewContent", { content_name: "Order form", content_type: "product", value: PRICE.single, currency: "USD" }));
+const formStart = () => {
+  viewContent();
+  once("FormStart", () => trackCustom("FormStart"));
+};
 
-// Required fields first. The optional ones sit behind an "Add hometown, age, pet" link so a phone user
-// only has to fill three boxes before paying.
-const FIELDS: FieldDef[] = [
-  { key: "name", label: "First name", placeholder: "Emma" },
-  {
-    key: "deed",
-    label: "One good thing they did this year",
-    placeholder: "helped your little brother learn to tie his shoes",
-    hint: "Write it the way Santa would say it to them. Start with a word like helped, shared, tried or was brave.",
-  },
-  { key: "wish", label: "What they're wishing for", placeholder: "a sparkly purple bike with a bell" },
-  { key: "city", label: "Hometown", placeholder: "Austin, Texas", optional: true },
-  { key: "age", label: "Age", placeholder: "6", half: true, optional: true },
-  { key: "pet", label: "Pet's name", placeholder: "Biscuit", half: true, optional: true },
-  { key: "goal", label: "Something they're working on", placeholder: "being brave at the dentist", optional: true },
-];
+const SIBLING_PLACEHOLDERS = ["Emma", "Leo", "Ava", "Noah"];
 
+// Cold ad traffic: only first names and an email before checkout. The good deed, wish, age, pet and
+// the rest are asked for on the thank-you page, after payment.
 export default function OrderForm() {
   const [kids, setKids] = useState<Kid[]>([emptyKid()]);
   const [active, setActive] = useState(0);
@@ -50,30 +45,47 @@ export default function OrderForm() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [view, setView] = useState<"video" | "letter">("video");
-  const [more, setMore] = useState(false);
   const [previewRef, previewNear] = useNearViewport<HTMLDivElement>();
+  const formRef = useRef<HTMLDivElement>(null);
 
-  const kid = kids[active];
+  const kid = kids[active] ?? kids[0];
   const family = kids.length > 1;
-  const price = family ? 19 : 14;
+  const price = family ? PRICE.family : PRICE.single;
 
-  // Preview falls back to the sample so the page never looks empty.
-  const started = Object.values(kid).some(Boolean);
-  const previewKid: Kid = started
-    ? { ...kid, name: kid.name || "Little One", deed: kid.deed || SAMPLE_KID.deed, wish: kid.wish || SAMPLE_KID.wish }
+  // Only the name is typed before checkout, so the preview fills in the rest from the sample.
+  const previewKid: Kid = kid.name
+    ? { ...emptyKid(), name: kid.name, deed: SAMPLE_KID.deed, wish: SAMPLE_KID.wish }
     : active === 0
       ? SAMPLE_KID
       : { ...SAMPLE_KID, name: "Leo", age: "4", deed: "shared your favorite truck with a new friend at preschool", goal: "", wish: "a dinosaur that roars", pet: "" };
 
-  const update = (key: keyof Kid, value: string) => {
+  useEffect(() => {
+    const el = formRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    // Counts once the top of the form is in the upper three quarters of the screen.
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (!e.isIntersecting) return;
+        viewContent();
+        io.disconnect();
+      },
+      { rootMargin: "0px 0px -25% 0px" }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  const setName = (i: number, value: string) => {
     setError("");
-    setKids((ks) => ks.map((k, i) => (i === active ? { ...k, [key]: key === "age" ? value.replace(/\D/g, "").slice(0, 2) : value } : k)));
+    setKids((ks) => ks.map((k, j) => (j === i ? { ...k, name: value } : k)));
   };
 
   const addKid = () => {
     if (kids.length >= MAX_KIDS) return;
-    setKids((ks) => [...ks, { ...emptyKid(), city: ks[0].city }]);
-    setActive(kids.length);
+    const i = kids.length;
+    setKids((ks) => [...ks, emptyKid()]);
+    setActive(i);
+    requestAnimationFrame(() => document.getElementById(`kid-name-${i}`)?.focus());
   };
 
   const removeKid = (i: number) => {
@@ -82,21 +94,25 @@ export default function OrderForm() {
   };
 
   async function checkout() {
-    const { error } = validateKids(kids);
+    const { error } = validateKids(kids, { requireDetails: false });
     if (error) {
       setError(error);
+      return;
+    }
+    if (!EMAIL_RE.test(email.trim())) {
+      setError("Please add your email so we can send your receipt and download link.");
       return;
     }
     setBusy(true);
     setError("");
     // Fire as soon as the buyer commits, so the pixel request is already out while
     // the checkout session is being created and before the page navigates away.
-    track("InitiateCheckout", { value: kids.length > 1 ? PRICE.family : PRICE.single, currency: "USD", num_items: 1 });
+    track("InitiateCheckout", { value: price, currency: "USD", num_items: 1 });
     try {
       const res = await fetch("/api/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kids, email }),
+        body: JSON.stringify({ kids: kids.map((k) => ({ name: k.name })), email: email.trim() }),
       });
       const data = await res.json();
       if (!res.ok || !data.url) throw new Error(data.error || "Something went wrong.");
@@ -110,96 +126,97 @@ export default function OrderForm() {
   return (
     <div className="grid gap-12 lg:grid-cols-[1.05fr_1fr] lg:gap-16">
       {/* form */}
-      <div>
-        <div className="mb-6 flex flex-wrap items-center gap-2">
+      <div ref={formRef}>
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            checkout();
+          }}
+          className="grid gap-y-6"
+        >
           {kids.map((k, i) => (
-            <div key={i} className="group relative">
-              <button
-                type="button"
-                onClick={() => setActive(i)}
-                className={`rounded-full border-2 px-4 py-1.5 font-mono text-sm font-bold transition ${
-                  i === active ? "border-ink bg-ink text-snow" : "border-ink/25 text-ink/70 hover:border-ink/60"
-                }`}
-              >
-                {k.name || `Child ${i + 1}`}
-              </button>
-              {kids.length > 1 && (
-                <button
-                  type="button"
-                  aria-label={`Remove ${k.name || `child ${i + 1}`}`}
-                  onClick={() => removeKid(i)}
-                  className="absolute -right-1.5 -top-1.5 hidden h-5 w-5 place-items-center rounded-full bg-berry text-xs text-white group-hover:grid"
-                >
-                  ×
-                </button>
-              )}
+            <div key={i}>
+              <div className="flex items-baseline justify-between gap-4">
+                <label htmlFor={i === 0 ? "kid-name" : `kid-name-${i}`} className="label text-pine-2">
+                  {family ? `Child ${i + 1} · first name` : "Your child's first name"}
+                </label>
+                {family && (
+                  <button type="button" onClick={() => removeKid(i)} className="font-mono text-xs font-bold text-berry" aria-label={`Remove ${k.name || `child ${i + 1}`}`}>
+                    Remove
+                  </button>
+                )}
+              </div>
+              <input
+                id={i === 0 ? "kid-name" : `kid-name-${i}`}
+                className="field"
+                value={k.name}
+                maxLength={LIMITS.name}
+                autoComplete="off"
+                autoCapitalize="words"
+                enterKeyHint="next"
+                placeholder={SIBLING_PLACEHOLDERS[i]}
+                onFocus={() => {
+                  setActive(i);
+                  formStart();
+                }}
+                onChange={(e) => setName(i, e.target.value)}
+              />
             </div>
           ))}
           {kids.length < MAX_KIDS && (
-            <button type="button" onClick={addKid} className="rounded-full border-2 border-dashed border-berry/50 px-4 py-1.5 font-mono text-sm font-bold text-berry hover:border-berry">
-              + Add a sibling {kids.length === 1 && <span className="font-normal opacity-75">(+$5)</span>}
-            </button>
-          )}
-        </div>
-
-        <div className="grid grid-cols-2 gap-x-6 gap-y-6">
-          {FIELDS.filter((f) => !f.optional || more).map((f) => (
-            <label key={f.key} className={f.half ? "col-span-1" : "col-span-2"}>
-              <span className="label text-pine-2">
-                {f.label}
-                {f.optional && <span className="ml-2 font-normal normal-case tracking-normal text-ink/45">optional</span>}
-              </span>
-              <input
-                id={f.key === "name" ? "kid-name" : undefined}
-                className="field"
-                value={kid[f.key]}
-                maxLength={LIMITS[f.key]}
-                inputMode={f.key === "age" ? "numeric" : undefined}
-                placeholder={f.placeholder}
-                onChange={(e) => update(f.key, e.target.value)}
-              />
-              {f.hint && <span className="mt-1.5 block text-[15px] italic leading-snug text-ink/60">{f.hint}</span>}
-            </label>
-          ))}
-          {!more && (
             <button
               type="button"
-              onClick={() => setMore(true)}
-              className="col-span-2 -mt-1 text-left font-mono text-sm font-bold text-berry"
+              onClick={addKid}
+              className="-mt-1 justify-self-start rounded-full border-2 border-dashed border-berry/50 px-4 py-1.5 font-mono text-sm font-bold text-berry hover:border-berry"
             >
-              <span className="underline decoration-berry/40 underline-offset-4">+ Add hometown, age, pet and more</span>{" "}
-              <span className="font-normal text-ink/55">(optional, makes it even more personal)</span>
+              + Add a sibling {kids.length === 1 && <span className="font-normal opacity-75">(+${PRICE.family - PRICE.single})</span>}
             </button>
           )}
-          <label className="col-span-2">
+          <label className="block">
             <span className="label text-pine-2">
-              Your email <span className="ml-2 font-normal normal-case tracking-normal text-ink/45">for your receipt</span>
+              Your email <span className="ml-2 font-normal normal-case tracking-normal text-ink/45">for your receipt and download link</span>
             </span>
-            <input className="field" type="email" value={email} placeholder="you@example.com" onChange={(e) => setEmail(e.target.value)} />
+            <input
+              className="field"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              enterKeyHint="go"
+              value={email}
+              placeholder="you@example.com"
+              onChange={(e) => {
+                setError("");
+                setEmail(e.target.value);
+              }}
+            />
           </label>
-        </div>
 
-        <div className="mt-10 rounded-sm border-2 border-ink bg-snow p-5 shadow-[6px_6px_0_var(--color-ink)]">
-          <div className="flex items-end justify-between gap-4">
-            <div>
-              <div className="label text-berry">{family ? `Sibling pack · ${kids.length} children` : "Single pack"}</div>
-              <div className="mt-1 text-[15px] leading-snug text-ink/70">
-                {family ? `${kids.length} Santa videos, ${kids.length} letters, certificates and envelopes + the Nice List page` : "Santa video + letter, certificate, envelope and the Nice List page"}
+          <div className="mt-4 rounded-sm border-2 border-ink bg-snow p-5 shadow-[6px_6px_0_var(--color-ink)]">
+            <div className="flex items-end justify-between gap-4">
+              <div>
+                <div className="label text-berry">{family ? `Sibling pack · ${kids.length} children` : "Single pack"}</div>
+                <div className="mt-1 text-[15px] leading-snug text-ink/70">
+                  {family ? `${kids.length} Santa videos, ${kids.length} letters, certificates and envelopes + the Nice List page` : "Santa video + letter, certificate, envelope and the Nice List page"}
+                </div>
               </div>
+              <div className="font-display text-4xl leading-none">${price}</div>
             </div>
-            <div className="font-display text-4xl leading-none">${price}</div>
+            <button
+              type="submit"
+              disabled={busy}
+              className="mt-5 w-full rounded-sm bg-berry px-6 py-4 font-mono text-[15px] font-bold uppercase tracking-[0.14em] text-snow transition hover:bg-berry-deep disabled:opacity-60"
+            >
+              {busy ? "Opening the mail slot..." : `Send to Santa's desk · $${price}`}
+            </button>
+            {error && (
+              <p role="alert" className="mt-3 text-[15px] text-berry">
+                {error}
+              </p>
+            )}
+            <p className="mt-3 text-center text-[13px] text-ink/55">Right after checkout, tell Santa their good deed and wish. Then watch and download tonight.</p>
           </div>
-          <button
-            type="button"
-            onClick={checkout}
-            disabled={busy}
-            className="mt-5 w-full rounded-sm bg-berry px-6 py-4 font-mono text-[15px] font-bold uppercase tracking-[0.14em] text-snow transition hover:bg-berry-deep disabled:opacity-60"
-          >
-            {busy ? "Opening the mail slot..." : `Send to Santa's desk · $${price}`}
-          </button>
-          {error && <p className="mt-3 text-[15px] text-berry">{error}</p>}
-          <p className="mt-3 text-center text-[13px] text-ink/55">Watch and download right after checkout. Print the extras tonight.</p>
-        </div>
+        </form>
       </div>
 
       {/* live preview */}

@@ -3,7 +3,7 @@ import { getPurchase, kidsFromPurchase, PRODUCTS } from "@/lib/polar";
 import { PRICE } from "@/lib/pixel";
 import PixelPurchase from "@/components/PixelPurchase";
 import { SITE } from "@/lib/site";
-import OrderVideos from "@/components/OrderVideos";
+import OrderDelivery from "@/components/OrderDelivery";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Your Santa video and letters · Little North Pole", robots: { index: false } };
@@ -69,41 +69,39 @@ export default async function ThankYou({ searchParams }: { searchParams: Promise
     );
   }
 
-  const kids = kidsFromPurchase(purchase) ?? [];
-  const names = kids.map((k) => k.name);
-  const nameText = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0] ?? "your little one";
-  const href = `/api/pdf?id=${encodeURIComponent(id)}`;
+  const kids = (await kidsFromPurchase(purchase)) ?? [];
 
+  // Details (good deed, wish, ...) are asked for here, after payment. OrderDelivery shows that form
+  // first if they're missing, and only then the video and printables.
   return (
     <Shell>
       <PixelPurchase id={purchase.id} value={purchase.productId === PRODUCTS.family ? PRICE.family : PRICE.single} />
-      <div className="label text-berry">Special delivery</div>
-      <h1 className="mt-3 font-display text-5xl leading-tight">Santa&apos;s video for {nameText} is ready.</h1>
-      <p className="mt-5 text-lg text-ink/70">Bookmark this page. Your links keep working, so you can watch, download and print again anytime.</p>
-
-      <OrderVideos kids={kids} />
-
-      <div className="label mt-14 text-pine-2">The printables</div>
-      <p className="mt-2 text-lg text-ink/70">Letter, Nice List certificate, envelope and the Nice List page, in one PDF.</p>
-      <div className="mt-5 flex flex-wrap gap-4">
-        <a href={href} className="rounded-sm bg-berry px-7 py-4 font-mono text-[15px] font-bold uppercase tracking-[0.14em] text-snow shadow-[5px_5px_0_var(--color-ink)] transition hover:-translate-y-0.5">
-          Download the PDF
-        </a>
-        <a href={`${href}&view=1`} target="_blank" className="self-center font-mono text-sm font-bold uppercase tracking-[0.14em] underline underline-offset-[6px]">
-          Open in browser
-        </a>
-      </div>
-
-      <div className="mt-14 border-t-2 border-ink pt-8">
-        <div className="label text-pine-2">Elf tips</div>
-        <ul className="mt-4 space-y-3 text-lg leading-snug text-ink/80">
-          <li>Play the video on the TV: cast it from your phone, or plug in a laptop. Watch their face when their name shows up on the Nice List.</li>
-          <li>Print at <b>100% / actual size</b>. Turn off &ldquo;fit to page&rdquo; for the crispest borders.</li>
-          <li>Cream or ivory cardstock makes it feel like real North Pole paper. Plain white works fine too.</li>
-          <li>Hide the envelope somewhere fun: the mailbox, the tree, or next to the cookie plate on Christmas Eve.</li>
-          <li>Spotted a typo? Reply to your receipt email with the fix and we&apos;ll send a corrected copy.</li>
-        </ul>
-      </div>
+      {kids.length ? (
+        <OrderDelivery id={id} kids={kids} tips={<ElfTips />} />
+      ) : (
+        <>
+          <div className="label text-berry">Payment received</div>
+          <h1 className="mt-3 font-display text-4xl">Thank you! The elves need a hand with this one.</h1>
+          <p className="mt-4 text-lg text-ink/70">
+            We couldn&apos;t find the names on this order. Email <a className="underline" href={`mailto:${SITE.email}`}>{SITE.email}</a> and we&apos;ll sort it out quickly.
+          </p>
+        </>
+      )}
     </Shell>
+  );
+}
+
+function ElfTips() {
+  return (
+    <div className="mt-14 border-t-2 border-ink pt-8">
+      <div className="label text-pine-2">Elf tips</div>
+      <ul className="mt-4 space-y-3 text-lg leading-snug text-ink/80">
+        <li>Play the video on the TV: cast it from your phone, or plug in a laptop. Watch their face when their name shows up on the Nice List.</li>
+        <li>Print at <b>100% / actual size</b>. Turn off &ldquo;fit to page&rdquo; for the crispest borders.</li>
+        <li>Cream or ivory cardstock makes it feel like real North Pole paper. Plain white works fine too.</li>
+        <li>Hide the envelope somewhere fun: the mailbox, the tree, or next to the cookie plate on Christmas Eve.</li>
+        <li>Spotted a typo? Reply to your receipt email with the fix and we&apos;ll send a corrected copy.</li>
+      </ul>
+    </div>
   );
 }

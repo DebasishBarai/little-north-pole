@@ -43,7 +43,7 @@ export default function Privacy() {
 
       <h2>Where it is stored</h2>
       <p>
-        The letter details are saved with your order record at Polar so your download link keeps working. The video is made in your own browser, and the PDF is generated
+        The letter details are saved with your order and customer record at Polar so your download link keeps working. The video is made in your own browser, and the PDF is generated
         on demand and not stored. The website is hosted by Vercel.
       </p>
 
