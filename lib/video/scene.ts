@@ -1150,15 +1150,21 @@ export function draw(ctx: Ctx, t: number, kid: Kid, opts: DrawOpts = {}) {
     ctx.fillRect(0, 0, W, H);
   }
 
+  // Small "Preview" tag in the top right corner of the free preview. Paid exports never draw it.
   if (opts.watermark) {
     ctx.save();
-    ctx.translate(W / 2, H / 2);
-    ctx.rotate(-0.4);
-    ctx.font = F.serif(170);
+    ctx.font = F.mono(20);
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillStyle = "rgba(255,255,255,.13)";
-    ctx.fillText("PREVIEW", 0, 0);
+    const label = "PREVIEW";
+    const w = ctx.measureText(label).width + 28;
+    const x = W - 24 - w, y = 22, h = 34;
+    ctx.fillStyle = "rgba(5,12,20,.45)";
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 17);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.8)";
+    ctx.fillText(label, x + w / 2, y + h / 2 + 1);
     ctx.restore();
   }
   if (opts.brand) {

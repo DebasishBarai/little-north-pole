@@ -46,13 +46,14 @@ export default function Privacy() {
 
       <h2>Where it is stored</h2>
       <p>
-        The letter details are saved with your order and customer record at Polar so your download link keeps working. The video is made in your own browser, and the PDF is generated
-        on demand and not stored. The website is hosted by Vercel.
+        While you fill in the form and watch the preview, the details stay in your own browser so you don&apos;t lose them, and nothing is sent to us. When you check out, the
+        letter details are saved with your order at Polar so your download link keeps working. The video is made in your own browser, and the PDF is generated on demand and not
+        stored. The website is hosted by Vercel.
       </p>
       <p>
         If you add a photo, it is shrunk and cropped on your own device and kept only in your browser on that device, so your order page remembers it. It is sent to our server only
         while your PDF is being made, used in memory for that one file, and never saved, logged or shared with Polar, Meta or anyone else. You can remove it anytime with the Remove
-        button on your order page, and your browser clears it after 60 days.
+        button on the form or your order page, and your browser clears it after 60 days.
       </p>
 
       <h2>How long we keep it</h2>

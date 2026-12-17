@@ -32,12 +32,13 @@ const INSIDE = [
 ];
 
 const STEPS = [
-  ["Tell Santa about them", "Their first name to start. Right after checkout, one good thing they did this year and what they're hoping for. Two minutes, tops."],
-  ["Watch it come to life", "The preview shows their name as you type, and the full video is made the moment you've told Santa about them."],
-  ["Play it tonight", "Download the MP4 and the printables right after checkout. Cast it to the TV and watch their face."],
+  ["Tell Santa about them", "Their first name, one good thing they did this year and what they're hoping for. Add a photo if you like. Two minutes, tops."],
+  ["Watch it before you pay", "See their whole Santa video and every printable page, made for them. You only pay when you want to download."],
+  ["Play it tonight", "Download the MP4 and the printable PDF right after checkout. Cast it to the TV and watch their face."],
 ];
 
 const FAQ = [
+  ["Can I see it before I pay?", "Yes. Fill in the form and you'll see their whole Santa video and every printable page, made for them. You only pay when you want to download them."],
   ["What happens in the video?", "Santa opens the Nice List and writes your child's name, reads the Scout Elf report about their good deed, stamps their wish APPROVED, flies the sleigh route to your town and waves goodbye. About 50 seconds, with Jingle Bells playing."],
   ["Does Santa speak in the video?", "The story is told with music and words on screen, so it's perfect for reading aloud together. Little ones love hearing a grown-up read Santa's words to them."],
   ["How do we watch it?", "Play it right on the page, or download it as an MP4 that works on phones, tablets and TVs. No app, no account."],
@@ -166,7 +167,7 @@ export default function Home() {
           <div className="mb-12 max-w-2xl">
             <div className="label text-berry">Santa&apos;s mail slot</div>
             <h2 className="mt-3 font-display text-4xl leading-tight sm:text-5xl">Tell Santa about your little one.</h2>
-            <p className="mt-4 text-lg text-ink/70">Just their first name and your email for now. Right after checkout you&apos;ll tell Santa their good deed and wish, and the video is made on the spot.</p>
+            <p className="mt-4 text-lg text-ink/70">Their first name, one good thing they did and their wish. Watch their whole video and see the printables for free, then pay only when you download.</p>
           </div>
           <OrderForm />
         </div>
