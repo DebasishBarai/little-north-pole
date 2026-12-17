@@ -1,3 +1,6 @@
+// Stand-in photo for the sample child (Emma): an AI-generated, made-up child, not a real person.
+export const SAMPLE_PHOTO = "/sample/emma-photo.jpg";
+
 export const SITE = {
   name: "Little North Pole",
   url: (process.env.NEXT_PUBLIC_SITE_URL || "https://littlenorthpole.com").replace(/\/$/, ""),

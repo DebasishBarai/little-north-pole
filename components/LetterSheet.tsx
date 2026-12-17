@@ -15,13 +15,36 @@ function Holly({ className = "", flip = false }: { className?: string; flip?: bo
   );
 }
 
-export default function LetterSheet({ kid, variant = 0, watermark = false }: { kid: Kid; variant?: number; watermark?: boolean }) {
+// The child's photo clipped to the top left corner, placed like the PDF's polaroid (80pt photo, 6 degrees).
+function Polaroid({ src }: { src: string }) {
+  return (
+    <div
+      className="absolute bg-white"
+      style={{
+        left: pt(44),
+        top: pt(53),
+        width: pt(91.2),
+        padding: `${pt(5.6)} ${pt(5.6)} ${pt(19.2)}`,
+        transform: "rotate(-6deg)",
+        transformOrigin: "bottom left",
+        boxShadow: `${pt(3)} ${pt(4)} 0 rgba(0,0,0,.16)`,
+      }}
+      aria-hidden
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt="" className="block aspect-square w-full object-cover" loading="lazy" />
+      <span className="absolute left-1/2 -translate-x-1/2 bg-[#f0e3bd]/85" style={{ top: pt(-6), width: pt(35), height: pt(13), transform: "translateX(-50%) rotate(-4deg)" }} />
+    </div>
+  );
+}
+
+export default function LetterSheet({ kid, variant = 0, watermark = false, photo }: { kid: Kid; variant?: number; watermark?: boolean; photo?: string | null }) {
   const c = buildLetter(kid, variant);
   return (
     <div className="sheet relative overflow-hidden shadow-[0_30px_60px_-20px_rgba(20,20,10,.45),0_2px_6px_rgba(0,0,0,.12)]">
       <div className="absolute border-pine-2" style={{ inset: pt(22), borderWidth: pt(1.6) }} />
       <div className="absolute border-berry" style={{ inset: pt(29), borderWidth: pt(0.6) }} />
-      <div className="absolute" style={{ left: pt(28), top: pt(32) }}><Holly /></div>
+      {!photo && <div className="absolute" style={{ left: pt(28), top: pt(32) }}><Holly /></div>}
       <div className="absolute" style={{ right: pt(28), top: pt(32) }}><Holly flip /></div>
 
       <div className="relative text-center" style={{ paddingTop: pt(62) }}>
@@ -48,6 +71,8 @@ export default function LetterSheet({ kid, variant = 0, watermark = false }: { k
       <div className="absolute grid place-items-center rounded-full bg-berry" style={{ right: pt(70), bottom: pt(70), width: pt(68), height: pt(68), boxShadow: `0 0 0 ${pt(5)} #a8232b` }}>
         <div className="grid place-items-center rounded-full border-berry-deep font-display text-[#f5d1cc]" style={{ width: pt(50), height: pt(50), borderWidth: pt(1.6), fontSize: pt(20) }}>SC</div>
       </div>
+
+      {photo && <Polaroid src={photo} />}
 
       {watermark && (
         <div className="pointer-events-none absolute inset-0 grid place-items-center">

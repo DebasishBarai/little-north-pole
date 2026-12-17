@@ -830,7 +830,7 @@ function sceneBook(ctx: Ctx, t: number, kid: Kid, photo?: Photo) {
     // their photo, clipped to the top corner of their page
     if (photo) {
       const pp = easeOut(prog(u, 1.3, 2.0));
-      polaroid(ctx, photo, rx + pw - 34, by - 2 - (1 - pp) * 40, 118, 0.12, pp);
+      polaroid(ctx, photo, rx + pw - 16, by + 10 - (1 - pp) * 40, 104, 0.12, pp);
     }
   }
 

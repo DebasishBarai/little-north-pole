@@ -4,7 +4,7 @@ import { NICE_LIST_NAMES } from "@/lib/letter";
 
 const u = (pt: number, base: number) => `${((pt * 100) / base).toFixed(3)}cqw`;
 
-export function CertificateMini({ name = "Emma", year = 2026 }: { name?: string; year?: number }) {
+export function CertificateMini({ name = "Emma", year = 2026, photo }: { name?: string; year?: number; photo?: string }) {
   const p = (n: number) => u(n, 792);
   return (
     <div className="relative overflow-hidden bg-snow text-center" style={{ containerType: "inline-size", aspectRatio: "792/612" }}>
@@ -24,6 +24,16 @@ export function CertificateMini({ name = "Emma", year = 2026 }: { name?: string;
         <div className="border-b border-ink font-script text-berry" style={{ width: p(190), fontSize: p(22), borderBottomWidth: p(0.8) }}>Santa Claus</div>
         <div className="border-b border-ink font-script text-pine-2" style={{ width: p(190), fontSize: p(20), borderBottomWidth: p(0.8) }}>Pepper Minty</div>
       </div>
+      {photo && (
+        <div
+          className="absolute bg-white"
+          style={{ left: p(62), top: p(167), width: p(100.3), padding: `${p(6.2)} ${p(6.2)} ${p(21.1)}`, transform: "rotate(5deg)", transformOrigin: "bottom left", boxShadow: `${p(3)} ${p(4)} 0 rgba(0,0,0,.16)` }}
+          aria-hidden
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={photo} alt="" className="block aspect-square w-full object-cover" loading="lazy" />
+        </div>
+      )}
       <div
         className="absolute grid place-items-center rounded-full bg-gold font-display leading-none text-white"
         style={{ left: "50%", bottom: p(76), width: p(84), height: p(84), transform: "translateX(-50%)", fontSize: p(15), boxShadow: `0 0 0 ${p(7)} #b8902f, 0 0 0 ${p(8.5)} #ecd99a` }}

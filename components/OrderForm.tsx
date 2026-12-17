@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import LetterSheet from "./LetterSheet";
 import { EMAIL_RE, emptyKid, Kid, LIMITS, MAX_KIDS, SAMPLE_KID, validateKids } from "@/lib/letter";
 import { once, PRICE, track, trackCustom } from "@/lib/pixel";
+import { SAMPLE_PHOTO } from "@/lib/site";
 
 // The live preview player (canvas renderer + soundtrack) is below the fold on phones,
 // so its code and fonts load only when the preview is about to scroll into view.
@@ -34,6 +35,24 @@ const formStart = () => {
   once("FormStart", () => trackCustom("FormStart"));
 };
 
+// Decoded once, only when the preview is about to show.
+function useSamplePhoto(enabled: boolean) {
+  const [bmp, setBmp] = useState<ImageBitmap | null>(null);
+  useEffect(() => {
+    if (!enabled || bmp) return;
+    let live = true;
+    fetch(SAMPLE_PHOTO)
+      .then((r) => (r.ok ? r.blob() : Promise.reject()))
+      .then((b) => createImageBitmap(b))
+      .then((b) => live && setBmp(b))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [enabled, bmp]);
+  return bmp;
+}
+
 const SIBLING_PLACEHOLDERS = ["Emma", "Leo", "Ava", "Noah"];
 
 // Cold ad traffic: only first names and an email before checkout. The good deed, wish, age, pet and
@@ -53,6 +72,11 @@ export default function OrderForm() {
   const price = family ? PRICE.family : PRICE.single;
 
   // Only the name is typed before checkout, so the preview fills in the rest from the sample.
+  // The sample (Emma) shows off the optional photo with a stand-in. Once they type a name the
+  // preview is theirs, and their own photo is added after checkout.
+  const isSample = !kid.name && active === 0;
+  const samplePhoto = useSamplePhoto(previewNear || view === "letter");
+
   const previewKid: Kid = kid.name
     ? { ...emptyKid(), name: kid.name, deed: SAMPLE_KID.deed, wish: SAMPLE_KID.wish }
     : active === 0
@@ -215,7 +239,7 @@ export default function OrderForm() {
                 {error}
               </p>
             )}
-            <p className="mt-3 text-center text-[13px] text-ink/55">Right after checkout, tell Santa their good deed and wish. Then watch and download tonight.</p>
+            <p className="mt-3 text-center text-[13px] text-ink/55">Right after checkout, tell Santa their good deed and wish, and add their photo if you like. Then watch and download tonight.</p>
           </div>
         </form>
       </div>
@@ -238,10 +262,10 @@ export default function OrderForm() {
           <span className="font-hand text-xl text-berry">updates as you type ↓</span>
         </div>
         {view === "video" ? (
-          <div ref={previewRef}>{previewNear ? <VideoPlayer kid={previewKid} watermark posterAt={11.5} /> : <PreviewPlaceholder />}</div>
+          <div ref={previewRef}>{previewNear ? <VideoPlayer kid={previewKid} photo={isSample ? samplePhoto : null} watermark posterAt={11.5} /> : <PreviewPlaceholder />}</div>
         ) : (
           <div className="rotate-[1.2deg]">
-            <LetterSheet kid={previewKid} variant={active} watermark />
+            <LetterSheet kid={previewKid} variant={active} watermark photo={isSample ? SAMPLE_PHOTO : null} />
           </div>
         )}
       </div>
