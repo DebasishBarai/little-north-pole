@@ -280,7 +280,8 @@ export default function OrderForm() {
 
   if (stage === "preview") {
     const k = kids[active] ?? kids[0];
-    const downloadLabel = busy ? "Opening the mail slot..." : family ? `Download their videos · $${price}` : `Download ${k.name.trim()}'s video · $${price}`;
+    // One purchase covers the video(s) and every printable page, so the button just says Download.
+    const downloadLabel = busy ? "Opening the mail slot..." : "Download";
     const unlock = (
       <div className="rounded-sm border-2 border-ink bg-snow p-5 shadow-[6px_6px_0_var(--color-ink)]">
         <div className="flex items-end justify-between gap-4">
@@ -365,6 +366,9 @@ export default function OrderForm() {
         >
           {downloadLabel}
         </button>
+        <p className="mt-2 text-center text-[14px] text-ink/60">
+          ${price} for {family ? "all their videos" : "the video"} and every printable page
+        </p>
       </div>
     );
   }
