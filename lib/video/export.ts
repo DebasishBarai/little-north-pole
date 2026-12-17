@@ -4,7 +4,7 @@
 import { Muxer, ArrayBufferTarget } from "mp4-muxer";
 import type { Kid } from "../letter";
 import { draw, DURATION, FPS, H, W, loadVideoFonts } from "./scene";
-import { scheduleSoundtrack } from "./audio";
+import { scheduleSoundtrack, startSoundtrack } from "./audio";
 
 export { loadVideoFonts };
 
@@ -110,10 +110,11 @@ async function exportRealtime(kid: Kid, photo: Photo, onProgress: Progress) {
   draw(ctx, 0, kid, { photo });
   await ac.resume();
   const start = ac.currentTime + 0.15;
-  scheduleSoundtrack(ac, dest, start, 0);
+  const sound = startSoundtrack(ac, dest, start, 0);
   rec.start(500);
   await new Promise<void>((resolve) => {
     const tick = () => {
+      sound.pump();
       const t = ac.currentTime - start;
       draw(ctx, Math.max(0, Math.min(DURATION, t)), kid, { photo });
       onProgress(Math.min(0.99, t / DURATION), "Recording in real time (keep this tab open)...");
@@ -122,6 +123,7 @@ async function exportRealtime(kid: Kid, photo: Photo, onProgress: Progress) {
     };
     requestAnimationFrame(tick);
   });
+  sound.stop();
   rec.stop();
   await done;
   await ac.close();
