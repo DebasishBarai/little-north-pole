@@ -50,8 +50,19 @@ export async function createCheckout(kids: Kid[], successUrl: string, returnUrl:
     return_url: returnUrl,
     metadata,
   };
-  if (email) body.customer_email = email;
-  return polar<{ id: string; url: string }>("/checkouts/", { method: "POST", body: JSON.stringify(body) });
+  const create = (b: Record<string, unknown>) => polar<{ id: string; url: string }>("/checkouts/", { method: "POST", body: JSON.stringify(b) });
+  if (!email) return create(body);
+  try {
+    return await create({ ...body, customer_email: email });
+  } catch (e) {
+    // Polar rejects emails it thinks can't receive mail (typos like gmial.com, reserved domains).
+    // Don't lose the buyer: open the checkout without it and let them type it on Polar's page.
+    if (e instanceof PolarError && e.status === 422 && e.message.includes("customer_email")) {
+      console.warn("Polar rejected customer_email, retrying without it");
+      return create(body);
+    }
+    throw e;
+  }
 }
 
 export type Purchase = {
