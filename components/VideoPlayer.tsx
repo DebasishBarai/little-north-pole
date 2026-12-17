@@ -4,11 +4,12 @@ import type { Kid } from "@/lib/letter";
 import { draw, DURATION, H, W, loadVideoFonts } from "@/lib/video/scene";
 import { scheduleSoundtrack } from "@/lib/video/audio";
 
-type Props = { kid: Kid; watermark?: boolean; allowDownload?: boolean; posterAt?: number; className?: string };
+type Props = { kid: Kid; photo?: ImageBitmap | null; watermark?: boolean; allowDownload?: boolean; posterAt?: number; className?: string };
 
-export default function VideoPlayer({ kid, watermark = false, allowDownload = false, posterAt = 4.2, className = "" }: Props) {
+export default function VideoPlayer({ kid, photo = null, watermark = false, allowDownload = false, posterAt = 4.2, className = "" }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const kidRef = useRef(kid);
+  const photoRef = useRef(photo);
   const acRef = useRef<AudioContext | null>(null);
   const rafRef = useRef(0);
   const [state, setState] = useState<"idle" | "playing" | "ended">("idle");
@@ -16,11 +17,12 @@ export default function VideoPlayer({ kid, watermark = false, allowDownload = fa
   const [exporting, setExporting] = useState<{ p: number; label: string } | null>(null);
   const [fontsReady, setFontsReady] = useState(false);
   kidRef.current = kid;
+  photoRef.current = photo;
 
   const paint = useCallback(
     (t: number) => {
       const ctx = canvasRef.current?.getContext("2d");
-      if (ctx) draw(ctx, t, kidRef.current, { watermark });
+      if (ctx) draw(ctx, t, kidRef.current, { watermark, photo: photoRef.current });
     },
     [watermark]
   );
@@ -32,7 +34,7 @@ export default function VideoPlayer({ kid, watermark = false, allowDownload = fa
   // poster frame (and live updates while paused)
   useEffect(() => {
     if (state !== "playing") paint(state === "ended" ? DURATION - 1.3 : posterAt);
-  }, [kid, paint, posterAt, state, fontsReady]);
+  }, [kid, photo, paint, posterAt, state, fontsReady]);
 
   // debug hook for screenshots: window.dispatchEvent(new CustomEvent("np-seek", { detail: 12 }))
   useEffect(() => {
@@ -88,7 +90,7 @@ export default function VideoPlayer({ kid, watermark = false, allowDownload = fa
     try {
       // The encoder (mp4-muxer) is only needed here, so it loads on demand.
       const { exportVideo } = await import("@/lib/video/export");
-      const { blob, ext } = await exportVideo(kidRef.current, (p, label) => setExporting({ p, label: label ?? "" }));
+      const { blob, ext } = await exportVideo(kidRef.current, (p, label) => setExporting({ p, label: label ?? "" }), photoRef.current);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;

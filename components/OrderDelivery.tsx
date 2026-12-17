@@ -1,7 +1,9 @@
 "use client";
-import { useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { DETAIL_FIELDS, hasDetails, Kid, KidDetails, LIMITS } from "@/lib/letter";
+import { blobToDataUrl, deletePhoto, loadPhoto, pruneOldPhotos, savePhoto } from "@/lib/photo";
 import OrderVideos from "./OrderVideos";
+import PhotoPicker from "./PhotoPicker";
 
 type FieldDef = { key: keyof KidDetails; label: (name: string) => string; examples: string[]; hint?: string; optional?: boolean; half?: boolean };
 
@@ -33,7 +35,50 @@ const listNames = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1)
 
 const pickDetails = (k: Kid) => Object.fromEntries(DETAIL_FIELDS.map((f) => [f, k[f]])) as KidDetails;
 
-function DetailsForm({ id, kids: initial, onDone }: { id: string; kids: Kid[]; onDone: (kids: Kid[], saved: boolean) => void }) {
+type PhotoProps = { photoUrls: (string | null)[]; setPhoto: (i: number, photo: Blob | null) => void };
+
+// Optional photos, one per child. They stay in this browser (IndexedDB), feed the video here, and go
+// to the server only inside the request that builds the PDF. Keyed by checkout so the order page
+// finds them again whether it was opened with the checkout ID or the order ID.
+function usePhotos(photoKey: string, count: number) {
+  const [photos, setPhotos] = useState<(Blob | null)[]>(() => Array(count).fill(null));
+
+  useEffect(() => {
+    let live = true;
+    pruneOldPhotos();
+    Promise.all(Array.from({ length: count }, (_, i) => loadPhoto(photoKey, i))).then((found) => live && setPhotos(found));
+    return () => {
+      live = false;
+    };
+  }, [photoKey, count]);
+
+  const setPhoto = useCallback(
+    (i: number, photo: Blob | null) => {
+      setPhotos((ps) => ps.map((p, j) => (j === i ? photo : p)));
+      if (photo) savePhoto(photoKey, i, photo);
+      else deletePhoto(photoKey, i);
+    },
+    [photoKey]
+  );
+
+  const photoUrls = useMemo(() => photos.map((p) => (p ? URL.createObjectURL(p) : null)), [photos]);
+  useEffect(() => () => photoUrls.forEach((u) => u && URL.revokeObjectURL(u)), [photoUrls]);
+
+  // Decoded once for the video. Small (640 px), so they're left to the garbage collector rather than
+  // closed, which could pull a bitmap out from under a frame that's being drawn.
+  const [bitmaps, setBitmaps] = useState<(ImageBitmap | null)[]>([]);
+  useEffect(() => {
+    let live = true;
+    Promise.all(photos.map((p) => (p ? createImageBitmap(p).catch(() => null) : null))).then((b) => live && setBitmaps(b));
+    return () => {
+      live = false;
+    };
+  }, [photos]);
+
+  return { photos, photoUrls, bitmaps, setPhoto };
+}
+
+function DetailsForm({ id, kids: initial, onDone, photoUrls, setPhoto }: { id: string; kids: Kid[]; onDone: (kids: Kid[], saved: boolean) => void } & PhotoProps) {
   const [kids, setKids] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -106,6 +151,9 @@ function DetailsForm({ id, kids: initial, onDone }: { id: string; kids: Kid[]; o
                 {f.hint && <span className="mt-1.5 block text-[15px] italic leading-snug text-ink/60">{f.hint}</span>}
               </label>
             ))}
+            <div className="col-span-2">
+              <PhotoPicker name={kid.name} url={photoUrls[i] ?? null} onChange={(p) => setPhoto(i, p)} />
+            </div>
           </div>
         </fieldset>
       ))}
@@ -126,16 +174,54 @@ function DetailsForm({ id, kids: initial, onDone }: { id: string; kids: Kid[]; o
   );
 }
 
-export default function OrderDelivery({ id, kids: initial, tips }: { id: string; kids: Kid[]; tips?: ReactNode }) {
+export default function OrderDelivery({ id, photoKey, kids: initial, tips }: { id: string; photoKey: string; kids: Kid[]; tips?: ReactNode }) {
   const [kids, setKids] = useState(initial);
   const [done, setDone] = useState(() => initial.length > 0 && initial.every(hasDetails));
   const [saved, setSaved] = useState(true);
+  const { photos, photoUrls, bitmaps, setPhoto } = usePhotos(photoKey, initial.length);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfError, setPdfError] = useState("");
+  const hasPhotos = photos.some(Boolean);
+
+  // With photos, the PDF is built from a POST that carries them; without, it's a plain link as before.
+  async function downloadPdf(view: boolean) {
+    if (pdfBusy) return;
+    setPdfError("");
+    setPdfBusy(true);
+    const tab = view ? window.open("", "_blank") : null; // opened during the tap so it isn't blocked
+    try {
+      const res = await fetch("/api/pdf", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, view, photos: await Promise.all(photos.map((p) => (p ? blobToDataUrl(p) : null))) }),
+      });
+      if (!res.ok) throw new Error((await res.text()) || "We couldn't make the PDF. Please try again.");
+      const url = URL.createObjectURL(await res.blob());
+      if (tab) tab.location.href = url;
+      else {
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `Letters-from-Santa-${kids.map((k) => k.name.replace(/[^A-Za-z0-9]/g, "")).join("-") || "Your-Child"}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+      setTimeout(() => URL.revokeObjectURL(url), 120_000);
+    } catch (e) {
+      tab?.close();
+      setPdfError(e instanceof Error ? e.message : "We couldn't make the PDF. Please try again.");
+    } finally {
+      setPdfBusy(false);
+    }
+  }
 
   if (!done && kids.length) {
     return (
       <DetailsForm
         id={id}
         kids={kids}
+        photoUrls={photoUrls}
+        setPhoto={setPhoto}
         onDone={(k, ok) => {
           setKids(k);
           setSaved(ok);
@@ -153,20 +239,50 @@ export default function OrderDelivery({ id, kids: initial, tips }: { id: string;
       <h1 className="mt-3 font-display text-5xl leading-tight">Santa&apos;s video for {listNames(kids.map((k) => k.name))} is ready.</h1>
       <p className="mt-5 text-lg text-ink/70">Bookmark this page. Your links keep working, so you can watch, download and print again anytime.</p>
 
-      <OrderVideos kids={kids} />
+      <OrderVideos kids={kids} photos={bitmaps} />
+
+      <div className="mt-8 grid gap-4">
+        {kids.map((k, i) => (
+          <PhotoPicker key={i} name={k.name} url={photoUrls[i] ?? null} onChange={(p) => setPhoto(i, p)} compact />
+        ))}
+        <p className="text-[13px] text-ink/50">Photos stay on this device. They are only sent to make your PDF and are never saved by us.</p>
+      </div>
 
       <div className="label mt-14 text-pine-2">The printables</div>
       {saved ? (
         <>
           <p className="mt-2 text-lg text-ink/70">Letter, Nice List certificate, envelope and the Nice List page, in one PDF.</p>
           <div className="mt-5 flex flex-wrap gap-4">
-            <a href={href} className="rounded-sm bg-berry px-7 py-4 font-mono text-[15px] font-bold uppercase tracking-[0.14em] text-snow shadow-[5px_5px_0_var(--color-ink)] transition hover:-translate-y-0.5">
-              Download the PDF
+            <a
+              href={href}
+              onClick={(e) => {
+                if (!hasPhotos) return;
+                e.preventDefault();
+                downloadPdf(false);
+              }}
+              aria-disabled={pdfBusy}
+              className="rounded-sm bg-berry px-7 py-4 font-mono text-[15px] font-bold uppercase tracking-[0.14em] text-snow shadow-[5px_5px_0_var(--color-ink)] transition hover:-translate-y-0.5"
+            >
+              {pdfBusy ? "The elves are printing..." : "Download the PDF"}
             </a>
-            <a href={`${href}&view=1`} target="_blank" className="self-center font-mono text-sm font-bold uppercase tracking-[0.14em] underline underline-offset-[6px]">
+            <a
+              href={`${href}&view=1`}
+              target="_blank"
+              onClick={(e) => {
+                if (!hasPhotos) return;
+                e.preventDefault();
+                downloadPdf(true);
+              }}
+              className="self-center font-mono text-sm font-bold uppercase tracking-[0.14em] underline underline-offset-[6px]"
+            >
               Open in browser
             </a>
           </div>
+          {pdfError && (
+            <p role="alert" className="mt-3 text-[15px] text-berry">
+              {pdfError}
+            </p>
+          )}
         </>
       ) : (
         <p className="mt-2 text-lg text-berry">
