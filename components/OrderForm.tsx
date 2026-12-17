@@ -209,6 +209,7 @@ export default function OrderForm() {
             >
               {busy ? "Opening the mail slot..." : `Send to Santa's desk · $${price}`}
             </button>
+            <p className="mt-2 text-center font-mono text-[11px] text-ink/50">Secure checkout by Polar · US sales tax, if any, is added there</p>
             {error && (
               <p role="alert" className="mt-3 text-[15px] text-berry">
                 {error}
