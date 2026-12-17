@@ -34,7 +34,9 @@ async function pickAudioConfig(): Promise<AudioEncoderConfig | null> {
   }
 }
 
-async function exportWebCodecs(kid: Kid, onProgress: Progress, vcfg: VideoEncoderConfig, acfg: AudioEncoderConfig) {
+type Photo = ImageBitmap | null;
+
+async function exportWebCodecs(kid: Kid, photo: Photo, onProgress: Progress, vcfg: VideoEncoderConfig, acfg: AudioEncoderConfig) {
   const target = new ArrayBufferTarget();
   const muxer = new Muxer({
     target,
@@ -76,7 +78,7 @@ async function exportWebCodecs(kid: Kid, onProgress: Progress, vcfg: VideoEncode
   const total = Math.round(DURATION * FPS);
   for (let i = 0; i < total; i++) {
     if (videoErr) throw videoErr;
-    draw(ctx, i / FPS, kid);
+    draw(ctx, i / FPS, kid, { photo });
     const frame = new VideoFrame(canvas, { timestamp: Math.round((i * 1e6) / FPS), duration: Math.round(1e6 / FPS) });
     venc.encode(frame, { keyFrame: i % (FPS * 2) === 0 });
     frame.close();
@@ -93,7 +95,7 @@ async function exportWebCodecs(kid: Kid, onProgress: Progress, vcfg: VideoEncode
   return { blob: new Blob([target.buffer], { type: "video/mp4" }), ext: "mp4" };
 }
 
-async function exportRealtime(kid: Kid, onProgress: Progress) {
+async function exportRealtime(kid: Kid, photo: Photo, onProgress: Progress) {
   const canvas = Object.assign(document.createElement("canvas"), { width: W, height: H });
   const ctx = canvas.getContext("2d")!;
   const ac = new AudioContext({ sampleRate: SR });
@@ -105,7 +107,7 @@ async function exportRealtime(kid: Kid, onProgress: Progress) {
   const chunks: Blob[] = [];
   rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
   const done = new Promise<void>((r) => (rec.onstop = () => r()));
-  draw(ctx, 0, kid);
+  draw(ctx, 0, kid, { photo });
   await ac.resume();
   const start = ac.currentTime + 0.15;
   scheduleSoundtrack(ac, dest, start, 0);
@@ -113,7 +115,7 @@ async function exportRealtime(kid: Kid, onProgress: Progress) {
   await new Promise<void>((resolve) => {
     const tick = () => {
       const t = ac.currentTime - start;
-      draw(ctx, Math.max(0, Math.min(DURATION, t)), kid);
+      draw(ctx, Math.max(0, Math.min(DURATION, t)), kid, { photo });
       onProgress(Math.min(0.99, t / DURATION), "Recording in real time (keep this tab open)...");
       if (t >= DURATION + 0.2) return resolve();
       requestAnimationFrame(tick);
@@ -128,15 +130,15 @@ async function exportRealtime(kid: Kid, onProgress: Progress) {
   return { blob: new Blob(chunks, { type }), ext: type.includes("mp4") ? "mp4" : "webm" };
 }
 
-export async function exportVideo(kid: Kid, onProgress: Progress = () => {}) {
+export async function exportVideo(kid: Kid, onProgress: Progress = () => {}, photo: Photo = null) {
   await loadVideoFonts();
   const [vcfg, acfg] = await Promise.all([pickVideoConfig(), pickAudioConfig()]);
   if (vcfg && acfg) {
     try {
-      return await exportWebCodecs(kid, onProgress, vcfg, acfg);
+      return await exportWebCodecs(kid, photo, onProgress, vcfg, acfg);
     } catch (e) {
       console.warn("WebCodecs export failed, falling back to real-time recording", e);
     }
   }
-  return exportRealtime(kid, onProgress);
+  return exportRealtime(kid, photo, onProgress);
 }

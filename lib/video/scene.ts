@@ -309,6 +309,30 @@ function stamp(ctx: Ctx, text: string[], x: number, y: number, p: number, col: s
   ctx.restore();
 }
 
+// The child's photo as a taped polaroid. (x, y) is the centre of the photo area.
+type Photo = CanvasImageSource;
+function polaroid(ctx: Ctx, photo: Photo, x: number, y: number, size: number, rot: number, a = 1) {
+  if (a <= 0) return;
+  const pad = size * 0.07, foot = size * 0.24;
+  ctx.save();
+  ctx.globalAlpha *= clamp(a);
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  ctx.fillStyle = "rgba(0,0,0,.28)";
+  ctx.fillRect(-size / 2 - pad + 6, -size / 2 - pad + 8, size + pad * 2, size + pad + foot);
+  ctx.fillStyle = "#fffdf8";
+  ctx.fillRect(-size / 2 - pad, -size / 2 - pad, size + pad * 2, size + pad + foot);
+  ctx.drawImage(photo, -size / 2, -size / 2, size, size);
+  ctx.strokeStyle = "rgba(0,0,0,.12)";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(-size / 2, -size / 2, size, size);
+  // tape
+  ctx.rotate(-0.08);
+  ctx.fillStyle = "rgba(240,228,190,.82)";
+  ctx.fillRect(-size * 0.22, -size / 2 - pad - 12, size * 0.44, 24);
+  ctx.restore();
+}
+
 // ---------- characters ----------
 
 function santa(ctx: Ctx, x: number, y: number, s: number, t: number, mouthOpen: number) {
@@ -700,7 +724,7 @@ function sceneIntro(ctx: Ctx, t: number, kid: Kid) {
   sparkles(ctx, W / 2, 430, prog(t, 3.0, 4.4), 14, 260);
 }
 
-function sceneBook(ctx: Ctx, t: number, kid: Kid) {
+function sceneBook(ctx: Ctx, t: number, kid: Kid, photo?: Photo) {
   const u = t - T.book;
   const wall = ctx.createLinearGradient(0, 0, 0, H);
   wall.addColorStop(0, "#3b1f17");
@@ -803,12 +827,17 @@ function sceneBook(ctx: Ctx, t: number, kid: Kid) {
     check(ctx, rx + pw - 62, ly - 12, 0.9, prog(u, 5.0, 5.4), C.berry);
     star(ctx, rx + 18, ly - 16, 16 * back(prog(u, 5.4, 5.9)), C.goldDeep);
     sparkles(ctx, rx + pw - 60, ly - 16, prog(u, 5.4, 6.6), 12, 140);
+    // their photo, clipped to the top corner of their page
+    if (photo) {
+      const pp = easeOut(prog(u, 1.3, 2.0));
+      polaroid(ctx, photo, rx + pw - 34, by - 2 - (1 - pp) * 40, 118, 0.12, pp);
+    }
   }
 
   caption(ctx, u < 4.2 ? "Santa opened the Nice List..." : "...and checked it twice!", 80, u < 4.2 ? prog(u, 0.4, 1.0) : prog(u, 4.2, 4.7));
 }
 
-function sceneReport(ctx: Ctx, t: number, kid: Kid) {
+function sceneReport(ctx: Ctx, t: number, kid: Kid, photo?: Photo) {
   const u = t - T.report;
   ctx.fillStyle = C.pine;
   ctx.fillRect(0, 0, W, H);
@@ -852,7 +881,8 @@ function sceneReport(ctx: Ctx, t: number, kid: Kid) {
     ctx.font = F.hand(34, 700);
     ctx.fillText(v, -cw / 2 + 190, y + 2);
   });
-  const oy = -ch / 2 + 112 + rows.length * 44 + 14;
+  // With a photo, the observed text always starts below it.
+  const oy = -ch / 2 + 112 + (photo ? 3 : rows.length) * 44 + 14;
   ctx.font = F.mono(18);
   ctx.fillStyle = C.ink;
   ctx.fillText("OBSERVED:", -cw / 2 + 34, oy);
@@ -868,10 +898,13 @@ function sceneReport(ctx: Ctx, t: number, kid: Kid) {
     ctx.fillStyle = C.ink;
     ctx.fillText(show, -cw / 2 + 40, oy + 50 + i * 46);
   });
+  if (photo) polaroid(ctx, photo, cw / 2 - 112, -ch / 2 + 162, 124, 0.05, prog(u, 0.9, 1.4));
   ctx.restore();
 
-  stamp(ctx, ["VERY", "NICE!"], W / 2 + 250, 310, prog(u, 5.4, 5.75), C.berry, -0.2);
-  sparkles(ctx, W / 2 + 250, 310, prog(u, 5.7, 6.9), 14, 190);
+  // With a photo the stamp lands on the lower right of the card, clear of the face.
+  const [sx, sy] = photo ? [W / 2 + 268, 560] : [W / 2 + 250, 310];
+  stamp(ctx, ["VERY", "NICE!"], sx, sy, prog(u, 5.4, 5.75), C.berry, -0.2);
+  sparkles(ctx, sx, sy, prog(u, 5.7, 6.9), 14, 190);
 }
 
 function sceneWish(ctx: Ctx, t: number, kid: Kid) {
@@ -1091,15 +1124,15 @@ function sceneSanta(ctx: Ctx, t: number, kid: Kid) {
 
 // ---------- main ----------
 
-export type DrawOpts = { watermark?: boolean; brand?: string };
+export type DrawOpts = { watermark?: boolean; brand?: string; photo?: CanvasImageSource | null };
 
 export function draw(ctx: Ctx, t: number, kid: Kid, opts: DrawOpts = {}) {
   const k: Kid = { ...kid, name: kid.name || "Little One", deed: kid.deed || "were kind to the people around you", wish: kid.wish || "something very special" };
   ctx.save();
   ctx.textBaseline = "alphabetic";
   if (t < T.book) sceneIntro(ctx, t, k);
-  else if (t < T.report) sceneBook(ctx, t, k);
-  else if (t < T.wish) sceneReport(ctx, t, k);
+  else if (t < T.report) sceneBook(ctx, t, k, opts.photo ?? undefined);
+  else if (t < T.wish) sceneReport(ctx, t, k, opts.photo ?? undefined);
   else if (t < T.sleigh) sceneWish(ctx, t, k);
   else if (t < T.santa) sceneSleigh(ctx, t, k);
   else sceneSanta(ctx, t, k);

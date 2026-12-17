@@ -19,6 +19,9 @@ export default function Privacy() {
           are working on and their wish. These are provided by you, the parent or guardian, not by the child.
         </li>
         <li>
+          <b>A photo of your child, if you choose to add one.</b> It is optional and is used only to place their picture in the video and on the letter and certificate.
+        </li>
+        <li>
           <b>Your email address</b>, used for your receipt and to help you find your order again.
         </li>
         <li>
@@ -45,6 +48,11 @@ export default function Privacy() {
       <p>
         The letter details are saved with your order and customer record at Polar so your download link keeps working. The video is made in your own browser, and the PDF is generated
         on demand and not stored. The website is hosted by Vercel.
+      </p>
+      <p>
+        If you add a photo, it is shrunk and cropped on your own device and kept only in your browser on that device, so your order page remembers it. It is sent to our server only
+        while your PDF is being made, used in memory for that one file, and never saved, logged or shared with Polar, Meta or anyone else. You can remove it anytime with the Remove
+        button on your order page, and your browser clears it after 60 days.
       </p>
 
       <h2>How long we keep it</h2>

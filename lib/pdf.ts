@@ -1,4 +1,4 @@
-import { PDFDocument, PDFFont, PDFPage, rgb, degrees, RGB } from "pdf-lib";
+import { PDFDocument, PDFFont, PDFImage, PDFPage, rgb, degrees, RGB } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import * as F from "./fonts.generated";
 import { Kid, buildLetter, NICE_LIST_NAMES, christmasYear } from "./letter";
@@ -151,6 +151,21 @@ function watermark(page: PDFPage, fonts: Fonts) {
   }
 }
 
+// The child's photo as a taped polaroid. (x, y) is the frame's bottom-left corner before rotating,
+// size is the photo's side; the frame rotates about that corner.
+function polaroid(page: PDFPage, img: PDFImage, x: number, y: number, size: number, rotDeg: number) {
+  const pad = size * 0.07, foot = size * 0.24;
+  const fw = size + pad * 2, fh = size + pad + foot;
+  const r = (rotDeg * Math.PI) / 180;
+  const at = (dx: number, dy: number) => ({ x: x + dx * Math.cos(r) - dy * Math.sin(r), y: y + dx * Math.sin(r) + dy * Math.cos(r) });
+  const shadow = at(3, -4);
+  page.drawRectangle({ ...shadow, width: fw, height: fh, color: rgb(0, 0, 0), opacity: 0.16, rotate: degrees(rotDeg) });
+  page.drawRectangle({ x, y, width: fw, height: fh, color: C.white, borderColor: rgb(0.85, 0.83, 0.8), borderWidth: 0.4, rotate: degrees(rotDeg) });
+  page.drawImage(img, { ...at(pad, foot), width: size, height: size, rotate: degrees(rotDeg) });
+  const tape = at(fw / 2 - size * 0.22, fh - 6);
+  page.drawRectangle({ ...tape, width: size * 0.44, height: 13, color: rgb(0.94, 0.89, 0.74), opacity: 0.85, rotate: degrees(rotDeg - 4) });
+}
+
 function hash(s: string) {
   let h = 2166136261;
   for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
@@ -159,13 +174,13 @@ function hash(s: string) {
 
 // ---------- pages ----------
 
-function letterPage(doc: PDFDocument, fonts: Fonts, kid: Kid, variant: number, year: number) {
+function letterPage(doc: PDFDocument, fonts: Fonts, kid: Kid, variant: number, year: number, photo?: PDFImage) {
   const page = doc.addPage([612, 792]);
   const W = 612, H = 792;
   paper(page);
   page.drawRectangle({ x: 22, y: 22, width: W - 44, height: H - 44, borderColor: C.green, borderWidth: 1.6 });
   page.drawRectangle({ x: 29, y: 29, width: W - 58, height: H - 58, borderColor: C.red, borderWidth: 0.6 });
-  holly(page, 46, H - 46, 1, 1);
+  if (!photo) holly(page, 46, H - 46, 1, 1);
   holly(page, W - 46, H - 46, 1, -1);
   holly(page, 46, 46, 0.8, 1);
   holly(page, W - 46, 46, 0.8, -1);
@@ -210,10 +225,12 @@ function letterPage(doc: PDFDocument, fonts: Fonts, kid: Kid, variant: number, y
     y -= layout.lh;
   }
   waxSeal(page, W - 104, 104, fonts);
+  // Santa keeps their photo clipped to the corner of the letter.
+  if (photo) polaroid(page, photo, 44, H - 158, 80, 6);
   return page;
 }
 
-function certificatePage(doc: PDFDocument, fonts: Fonts, kid: Kid, year: number) {
+function certificatePage(doc: PDFDocument, fonts: Fonts, kid: Kid, year: number, photo?: PDFImage) {
   const W = 792, H = 612;
   const page = doc.addPage([W, H]);
   paper(page);
@@ -232,7 +249,9 @@ function certificatePage(doc: PDFDocument, fonts: Fonts, kid: Kid, year: number)
 
   const name = kid.name || "Little One";
   let nameSize = 54;
-  while (fonts.script.widthOfTextAtSize(name, nameSize) > 520) nameSize -= 2;
+  // With a photo beside it, the name keeps clear of the photo's side.
+  const nameMax = photo ? 400 : 520;
+  while (fonts.script.widthOfTextAtSize(name, nameSize) > nameMax) nameSize -= 2;
   centered(page, name, fonts.script, nameSize, H - 262, C.red);
   page.drawLine({ start: { x: 196, y: H - 278 }, end: { x: W - 196, y: H - 278 }, thickness: 0.8, color: C.gold });
 
@@ -269,6 +288,8 @@ function certificatePage(doc: PDFDocument, fonts: Fonts, kid: Kid, year: number)
   centered(page, "LIST", fonts.serif, 15, sy - 12, C.white, sx);
   centered(page, `${year}`, fonts.monoBold, 7, sy - 26, C.goldLight, sx);
   page.drawSvgPath("M-10,0 L-20,34 L-10,28 L0,36 Z M10,0 L20,34 L10,28 L0,36 Z", { x: sx, y: sy - 38, color: C.red });
+
+  if (photo) polaroid(page, photo, 62, H - 282, 88, -5);
 
   page.drawText(`CERTIFICATE NO. NP-${year}-${hash(name + kid.city)}`, { x: W - 250, y: 64, size: 7, font: fonts.mono, color: C.faint });
   return page;
@@ -387,7 +408,8 @@ function niceListPage(doc: PDFDocument, fonts: Fonts, kids: Kid[], year: number)
 
 // ---------- entry ----------
 
-export async function renderPack(kids: Kid[], opts: { sample?: boolean } = {}): Promise<Uint8Array> {
+// photos: one optional JPEG per child, in the same order as kids. Used only in memory, never stored.
+export async function renderPack(kids: Kid[], opts: { sample?: boolean; photos?: (Uint8Array | null)[] } = {}): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
   const fonts: Fonts = {
@@ -403,10 +425,12 @@ export async function renderPack(kids: Kid[], opts: { sample?: boolean } = {}): 
   doc.setAuthor("Santa Claus, North Pole");
   doc.setCreator("Little North Pole");
 
+  const photos = await Promise.all(kids.map((_, i) => (opts.photos?.[i] ? doc.embedJpg(opts.photos[i]!) : undefined)));
+
   const pages: PDFPage[] = [];
   kids.forEach((kid, i) => {
-    pages.push(letterPage(doc, fonts, kid, i, year));
-    pages.push(certificatePage(doc, fonts, kid, year));
+    pages.push(letterPage(doc, fonts, kid, i, year, photos[i]));
+    pages.push(certificatePage(doc, fonts, kid, year, photos[i]));
     pages.push(envelopePage(doc, fonts, kid, year));
   });
   pages.push(niceListPage(doc, fonts, kids, year));

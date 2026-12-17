@@ -77,7 +77,7 @@ export default async function ThankYou({ searchParams }: { searchParams: Promise
     <Shell>
       <PixelPurchase id={purchase.id} value={purchase.productId === PRODUCTS.family ? PRICE.family : PRICE.single} />
       {kids.length ? (
-        <OrderDelivery id={id} kids={kids} tips={<ElfTips />} />
+        <OrderDelivery id={id} photoKey={purchase.checkoutId ?? purchase.id} kids={kids} tips={<ElfTips />} />
       ) : (
         <>
           <div className="label text-berry">Payment received</div>
