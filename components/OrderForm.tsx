@@ -17,17 +17,33 @@ import { PREVIEW_MARK, SAMPLE_PHOTO } from "@/lib/site";
 const PreviewPlaceholder = () => <div className="aspect-video w-full rounded-md bg-[#081826] shadow-[0_30px_60px_-20px_rgba(0,0,0,.55)]" />;
 const VideoPlayer = dynamic(() => import("./VideoPlayer"), { ssr: false, loading: PreviewPlaceholder });
 
+// Becomes true once the element is near the screen, and stays true. A callback ref, so it keeps working
+// when the element is swapped: the live preview's box is unmounted while the preview page shows (for
+// example after coming back from checkout, which reopens the preview page) and a new one is mounted on
+// "Edit details". An observer set up once in an effect kept watching the old, removed box, so the new
+// one never loaded the player and stayed a blank dark box.
 function useNearViewport<T extends Element>() {
-  const ref = useRef<T>(null);
   const [near, setNear] = useState(false);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || near) return;
-    if (typeof IntersectionObserver === "undefined") return setNear(true);
-    const io = new IntersectionObserver(([e]) => e.isIntersecting && setNear(true), { rootMargin: "600px 0px" });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [near]);
+  const ioRef = useRef<IntersectionObserver | null>(null);
+  const ref = useCallback(
+    (el: T | null) => {
+      ioRef.current?.disconnect();
+      ioRef.current = null;
+      if (!el || near) return;
+      if (typeof IntersectionObserver === "undefined") return setNear(true);
+      const io = new IntersectionObserver(
+        ([e]) => {
+          if (!e.isIntersecting) return;
+          setNear(true);
+          io.disconnect();
+        },
+        { rootMargin: "600px 0px" }
+      );
+      io.observe(el);
+      ioRef.current = io;
+    },
+    [near]
+  );
   return [ref, near] as const;
 }
 
