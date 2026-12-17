@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Kid } from "@/lib/letter";
 import { draw, DURATION, H, W, loadVideoFonts } from "@/lib/video/scene";
-import { scheduleSoundtrack } from "@/lib/video/audio";
+import { startSoundtrack } from "@/lib/video/audio";
 
 type Props = { kid: Kid; photo?: ImageBitmap | null; watermark?: boolean; allowDownload?: boolean; posterAt?: number; className?: string };
 
@@ -11,6 +11,7 @@ export default function VideoPlayer({ kid, photo = null, watermark = false, allo
   const kidRef = useRef(kid);
   const photoRef = useRef(photo);
   const acRef = useRef<AudioContext | null>(null);
+  const soundRef = useRef<ReturnType<typeof startSoundtrack> | null>(null);
   const rafRef = useRef(0);
   const [state, setState] = useState<"idle" | "playing" | "ended">("idle");
   const [time, setTime] = useState(0);
@@ -45,6 +46,8 @@ export default function VideoPlayer({ kid, photo = null, watermark = false, allo
 
   const stop = useCallback(() => {
     cancelAnimationFrame(rafRef.current);
+    soundRef.current?.stop();
+    soundRef.current = null;
     acRef.current?.close().catch(() => {});
     acRef.current = null;
   }, []);
@@ -53,16 +56,29 @@ export default function VideoPlayer({ kid, photo = null, watermark = false, allo
 
   async function play() {
     stop();
-    await loadVideoFonts();
-    const ac = new AudioContext();
+    // Created and resumed right inside the tap, before anything is awaited: mobile browsers and in-app
+    // browsers only let sound start from a user gesture. "playback" asks for a larger buffer, which
+    // phones need to avoid dropouts.
+    let ac: AudioContext;
+    try {
+      ac = new AudioContext({ latencyHint: "playback" });
+    } catch {
+      ac = new AudioContext();
+    }
     acRef.current = ac;
-    await ac.resume();
-    const start = ac.currentTime + 0.1;
-    scheduleSoundtrack(ac, ac.destination, start, 0);
+    const resumed = ac.resume().catch(() => {});
+    await Promise.all([loadVideoFonts(), resumed]);
+    if (acRef.current !== ac) return;
+    const start = ac.currentTime + 0.15;
+    const sound = startSoundtrack(ac, ac.destination, start, 0);
+    soundRef.current = sound;
+    // The picture follows what is heard, which reaches the speaker this much after ac.currentTime.
+    const latency = Math.min(0.5, (ac.outputLatency || 0) + (ac.baseLatency || 0));
     setState("playing");
     const tick = () => {
       if (acRef.current !== ac) return;
-      const t = ac.currentTime - start;
+      sound.pump();
+      const t = ac.currentTime - start - latency;
       if (t >= DURATION) {
         stop();
         setState("ended");

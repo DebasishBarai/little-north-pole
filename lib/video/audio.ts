@@ -190,3 +190,38 @@ export function scheduleSoundtrack(ctx: BaseAudioContext, dest: AudioNode, start
   }
   return out;
 }
+
+const LOOKAHEAD = 1.5; // seconds of notes created ahead of the playhead
+const PUMP_MS = 200;
+
+/**
+ * Live playback (AudioContext): same soundtrack, but notes are created a little ahead of the playhead
+ * instead of all at once. Creating every note up front means a few thousand audio nodes at the first
+ * frame, which phones (Android Chrome, in-app browsers) can't process in real time, so the opening
+ * plays silent until enough of them have finished. Offline rendering (the MP4) keeps scheduleSoundtrack.
+ */
+export function startSoundtrack(ctx: AudioContext, dest: AudioNode, startWhen: number, offset = 0) {
+  const out = masterChain(ctx, dest, startWhen, offset);
+  const list = EVENTS.filter((e) => e.at >= offset - 0.01 && e.at <= DURATION);
+  let i = 0;
+  let stopped = false;
+  const pump = () => {
+    if (stopped) return;
+    const now = ctx.currentTime;
+    const horizon = now - startWhen + offset + LOOKAHEAD;
+    while (i < list.length && list[i].at <= horizon) {
+      const when = startWhen + list[i].at - offset;
+      // A note that is already over (the page was busy) is skipped rather than played late in a burst.
+      if (when >= now - 0.08) list[i].play(ctx, out, Math.max(when, now));
+      i++;
+    }
+    if (i >= list.length) stop();
+  };
+  const timer = setInterval(pump, PUMP_MS);
+  function stop() {
+    stopped = true;
+    clearInterval(timer);
+  }
+  pump();
+  return { pump, stop };
+}
