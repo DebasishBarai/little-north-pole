@@ -258,6 +258,7 @@ export default function OrderForm() {
     setError("");
     // Fire as soon as the buyer commits, so the pixel request is already out while
     // the checkout session is being created and before the page navigates away.
+    once("AddToCart", () => track("AddToCart", { value: price, currency: "USD", content_type: "product", num_items: 1 }));
     track("InitiateCheckout", { value: price, currency: "USD", num_items: 1 });
     try {
       const res = await fetch("/api/checkout", {
@@ -274,43 +275,47 @@ export default function OrderForm() {
     }
   }
 
+  const ready = !validateKids(kids).error;
+
   const packLine = family
     ? `${kids.length} Santa videos, ${kids.length} letters, certificates and envelopes + the Nice List page`
     : "Santa video + letter, certificate, envelope and the Nice List page";
 
+  // One purchase covers the video(s) and every printable page, so the button just says Download.
+  // The card shows on the preview page, and on the form under the live preview once every required
+  // field is filled, so they can buy without opening the preview first.
+  const downloadLabel = busy ? "Opening the mail slot..." : "Download";
+  const unlock = (
+    <div className="rounded-sm border-2 border-ink bg-snow p-5 shadow-[6px_6px_0_var(--color-ink)]">
+      <div className="flex items-end justify-between gap-4">
+        <div>
+          <div className="label text-berry">{family ? `Sibling pack · ${kids.length} children` : "Single pack"}</div>
+          <div className="mt-1 text-[15px] leading-snug text-ink/70">{packLine}</div>
+        </div>
+        <div className="font-display text-4xl leading-none">${price}</div>
+      </div>
+      <button
+        type="button"
+        onClick={checkout}
+        disabled={busy}
+        className="mt-5 w-full rounded-sm bg-berry px-6 py-4 font-mono text-[15px] font-bold uppercase tracking-[0.12em] text-snow transition hover:bg-berry-deep disabled:opacity-60"
+      >
+        {downloadLabel}
+      </button>
+      <p className="mt-2 text-center font-mono text-[11px] text-ink/50">Secure checkout by Polar · US sales tax, if any, is added there</p>
+      {error && (
+        <p role="alert" className="mt-3 text-[15px] text-berry">
+          {error}
+        </p>
+      )}
+      <p className="mt-3 text-center text-[13px] text-ink/55">
+        Right after checkout you come back here to download the video (MP4) and the printable PDF{PREVIEW_MARK ? ", without the preview tag" : ""}.
+      </p>
+    </div>
+  );
+
   if (stage === "preview") {
     const k = kids[active] ?? kids[0];
-    // One purchase covers the video(s) and every printable page, so the button just says Download.
-    const downloadLabel = busy ? "Opening the mail slot..." : "Download";
-    const unlock = (
-      <div className="rounded-sm border-2 border-ink bg-snow p-5 shadow-[6px_6px_0_var(--color-ink)]">
-        <div className="flex items-end justify-between gap-4">
-          <div>
-            <div className="label text-berry">{family ? `Sibling pack · ${kids.length} children` : "Single pack"}</div>
-            <div className="mt-1 text-[15px] leading-snug text-ink/70">{packLine}</div>
-          </div>
-          <div className="font-display text-4xl leading-none">${price}</div>
-        </div>
-        <button
-          type="button"
-          onClick={checkout}
-          disabled={busy}
-          className="mt-5 w-full rounded-sm bg-berry px-6 py-4 font-mono text-[15px] font-bold uppercase tracking-[0.12em] text-snow transition hover:bg-berry-deep disabled:opacity-60"
-        >
-          {downloadLabel}
-        </button>
-        <p className="mt-2 text-center font-mono text-[11px] text-ink/50">Secure checkout by Polar · US sales tax, if any, is added there</p>
-        {error && (
-          <p role="alert" className="mt-3 text-[15px] text-berry">
-            {error}
-          </p>
-        )}
-        <p className="mt-3 text-center text-[13px] text-ink/55">
-          Right after checkout you come back here to download the video (MP4) and the printable PDF{PREVIEW_MARK ? ", without the preview tag" : ""}.
-        </p>
-      </div>
-    );
-
     return (
       <div ref={sectionRef} className="mx-auto max-w-3xl scroll-mt-4">
         <button type="button" onClick={edit} className="font-mono text-sm font-bold text-ink/60 underline underline-offset-4 hover:text-ink">
@@ -461,7 +466,7 @@ export default function OrderForm() {
             >
               {family ? "See their Santa videos" : firstName ? `See ${firstName}'s Santa video` : "See the Santa video"}
             </button>
-            {error && (
+            {error && !ready && (
               <p role="alert" className="mt-3 text-[15px] text-berry">
                 {error}
               </p>
@@ -497,6 +502,7 @@ export default function OrderForm() {
             <LetterSheet kid={previewKid} variant={active} watermark={PREVIEW_MARK} photo={photoUrls[active] ?? (isSample ? SAMPLE_PHOTO : null)} />
           </div>
         )}
+        {ready && <div className="mt-8">{unlock}</div>}
       </div>
     </div>
   );
