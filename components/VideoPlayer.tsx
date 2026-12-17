@@ -17,6 +17,8 @@ export default function VideoPlayer({ kid, photo = null, watermark = false, allo
   const [time, setTime] = useState(0);
   const [exporting, setExporting] = useState<{ p: number; label: string } | null>(null);
   const [fontsReady, setFontsReady] = useState(false);
+  // Bumped to swap in a fresh canvas when the page comes back from the browser's back/forward cache.
+  const [canvasKey, setCanvasKey] = useState(0);
   kidRef.current = kid;
   photoRef.current = photo;
 
@@ -35,7 +37,7 @@ export default function VideoPlayer({ kid, photo = null, watermark = false, allo
   // poster frame (and live updates while paused)
   useEffect(() => {
     if (state !== "playing") paint(state === "ended" ? DURATION - 1.3 : posterAt);
-  }, [kid, photo, paint, posterAt, state, fontsReady]);
+  }, [kid, photo, paint, posterAt, state, fontsReady, canvasKey]);
 
   // debug hook for screenshots: window.dispatchEvent(new CustomEvent("np-seek", { detail: 12 }))
   useEffect(() => {
@@ -53,6 +55,33 @@ export default function VideoPlayer({ kid, photo = null, watermark = false, allo
   }, []);
 
   useEffect(() => stop, [stop]);
+
+  // Leaving for checkout and coming back with the back button restores the page from the
+  // back/forward cache, and mobile Chrome throws away what was drawn on the canvas in the meantime,
+  // which left a blank dark box. Stop playback on the way out; on the way back swap in a fresh
+  // canvas, which the poster effect above draws again. Also redraw if the browser restores a lost
+  // canvas context, or the tab comes back into view.
+  useEffect(() => {
+    const onHide = () => {
+      stop();
+      setState("idle");
+      setTime(0);
+    };
+    const onShow = (e: PageTransitionEvent) => e.persisted && setCanvasKey((k) => k + 1);
+    const onVisible = () => document.visibilityState === "visible" && setCanvasKey((k) => k + 1);
+    window.addEventListener("pagehide", onHide);
+    window.addEventListener("pageshow", onShow);
+    document.addEventListener("visibilitychange", onVisible);
+    const canvas = canvasRef.current;
+    const onRestored = () => setCanvasKey((k) => k + 1);
+    canvas?.addEventListener("contextrestored", onRestored);
+    return () => {
+      canvas?.removeEventListener("contextrestored", onRestored);
+      window.removeEventListener("pagehide", onHide);
+      window.removeEventListener("pageshow", onShow);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [stop, canvasKey]);
 
   async function play() {
     stop();
@@ -128,7 +157,13 @@ export default function VideoPlayer({ kid, photo = null, watermark = false, allo
   return (
     <div className={className}>
       <div className="group relative overflow-hidden rounded-md bg-[#081826] shadow-[0_30px_60px_-20px_rgba(0,0,0,.55)] ring-1 ring-black/10">
-        <canvas ref={canvasRef} width={W} height={H} className="block aspect-video w-full" />
+        <canvas
+          key={canvasKey}
+          ref={canvasRef}
+          width={W}
+          height={H}
+          className="block aspect-video w-full"
+        />
         {state !== "playing" && (
           <button
             type="button"
