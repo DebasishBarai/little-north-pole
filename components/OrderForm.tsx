@@ -1,12 +1,18 @@
 "use client";
 import dynamic from "next/dynamic";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import LetterSheet from "./LetterSheet";
-import { EMAIL_RE, emptyKid, Kid, LIMITS, MAX_KIDS, SAMPLE_KID, validateKids } from "@/lib/letter";
+import PhotoPicker from "./PhotoPicker";
+import { CertificateMini, EnvelopeMini, NiceListMini } from "./PackPages";
+import PreviewTag from "./PreviewTag";
+import { DETAIL_INPUTS, FieldInput } from "./KidFields";
+import { christmasYear, emptyKid, Kid, LIMITS, MAX_KIDS, SAMPLE_KID, validateKids } from "@/lib/letter";
+import { loadDraft, saveDraft, startDraft } from "@/lib/draft";
+import { deletePhoto, loadPhoto, savePhoto } from "@/lib/photo";
 import { once, PRICE, track, trackCustom } from "@/lib/pixel";
-import { SAMPLE_PHOTO } from "@/lib/site";
+import { PREVIEW_MARK, SAMPLE_PHOTO } from "@/lib/site";
 
-// The live preview player (canvas renderer + soundtrack) is below the fold on phones,
+// The player (canvas renderer + soundtrack) is below the fold on phones,
 // so its code and fonts load only when the preview is about to scroll into view.
 const PreviewPlaceholder = () => <div className="aspect-video w-full rounded-md bg-[#081826] shadow-[0_30px_60px_-20px_rgba(0,0,0,.55)]" />;
 const VideoPlayer = dynamic(() => import("./VideoPlayer"), { ssr: false, loading: PreviewPlaceholder });
@@ -26,8 +32,9 @@ function useNearViewport<T extends Element>() {
 }
 
 // Funnel events. ViewContent fires when the form scrolls into view, FormStart on the first focus of a
-// name field. Focusing a name field means the form is on screen, so FormStart always sends ViewContent
-// first if the observer hasn't yet (e.g. the hero button focuses the field before the scroll finishes).
+// field. Focusing a field means the form is on screen, so FormStart always sends ViewContent first if
+// the observer hasn't yet (e.g. the hero button focuses the field before the scroll finishes).
+// AddToCart fires when their preview is made, InitiateCheckout when they tap download.
 const viewContent = () =>
   once("ViewContent", () => track("ViewContent", { content_name: "Order form", content_type: "product", value: PRICE.single, currency: "USD" }));
 const formStart = () => {
@@ -35,7 +42,7 @@ const formStart = () => {
   once("FormStart", () => trackCustom("FormStart"));
 };
 
-// Decoded once, only when the preview is about to show.
+// Decoded once, only when the sample preview is about to show.
 function useSamplePhoto(enabled: boolean) {
   const [bmp, setBmp] = useState<ImageBitmap | null>(null);
   useEffect(() => {
@@ -53,35 +60,134 @@ function useSamplePhoto(enabled: boolean) {
   return bmp;
 }
 
-const SIBLING_PLACEHOLDERS = ["Emma", "Leo", "Ava", "Noah"];
+// Optional photos for the order in progress, one per child, kept only in this browser (IndexedDB)
+// under the draft id. The order page reads them back with the same id after payment.
+function useDraftPhotos(draftId: string | null) {
+  const [photos, setPhotos] = useState<(Blob | null)[]>([]);
+  const photosRef = useRef(photos);
+  photosRef.current = photos;
 
-// Cold ad traffic: only first names and an email before checkout. The good deed, wish, age, pet and
-// the rest are asked for on the thank-you page, after payment.
+  useEffect(() => {
+    if (!draftId) return;
+    let live = true;
+    Promise.all(Array.from({ length: MAX_KIDS }, (_, i) => loadPhoto(draftId, i))).then((found) => live && setPhotos(found));
+    return () => {
+      live = false;
+    };
+  }, [draftId]);
+
+  const setPhoto = useCallback(
+    (i: number, photo: Blob | null) => {
+      const next = [...photosRef.current];
+      while (next.length <= i) next.push(null);
+      next[i] = photo;
+      setPhotos(next);
+      if (!draftId) return;
+      if (photo) savePhoto(draftId, i, photo);
+      else deletePhoto(draftId, i);
+    },
+    [draftId]
+  );
+
+  // A sibling was removed: everyone after them moves up one, photos included.
+  const removeAt = useCallback(
+    (i: number) => {
+      const next = photosRef.current.filter((_, j) => j !== i);
+      setPhotos(next);
+      if (!draftId) return;
+      for (let j = 0; j < MAX_KIDS; j++) {
+        const p = next[j];
+        if (p) savePhoto(draftId, j, p);
+        else deletePhoto(draftId, j);
+      }
+    },
+    [draftId]
+  );
+
+  const urls = useMemo(() => photos.map((p) => (p ? URL.createObjectURL(p) : null)), [photos]);
+  useEffect(() => () => urls.forEach((u) => u && URL.revokeObjectURL(u)), [urls]);
+
+  // Small (640 px), so they're left to the garbage collector rather than closed mid-frame.
+  const [bitmaps, setBitmaps] = useState<(ImageBitmap | null)[]>([]);
+  useEffect(() => {
+    let live = true;
+    Promise.all(photos.map((p) => (p ? createImageBitmap(p).catch(() => null) : null))).then((b) => live && setBitmaps(b));
+    return () => {
+      live = false;
+    };
+  }, [photos]);
+
+  return { urls, bitmaps, setPhoto, removeAt };
+}
+
+const SIBLING_PLACEHOLDERS = ["Emma", "Leo", "Ava", "Noah"];
+const SAMPLE_SIBLING: Kid = { ...SAMPLE_KID, name: "Leo", age: "4", deed: "shared your favorite truck with a new friend at preschool", goal: "", wish: "a dinosaur that roars", pet: "" };
+const listNames = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0] ?? "your little one");
+const isBlank = (k: Kid) => !Object.values(k).some((v) => v.trim());
+
+// While they type, the live preview fills the gaps (name, good deed, wish) from the sample.
+function fillFromSample(k: Kid, i: number): Kid {
+  if (i === 0 && isBlank(k)) return SAMPLE_KID;
+  const s = i === 0 ? SAMPLE_KID : SAMPLE_SIBLING;
+  return { ...k, name: k.name.trim() || s.name, deed: k.deed.trim() || s.deed, wish: k.wish.trim() || s.wish };
+}
+
+// One printable page in the preview, with the small preview tag when PREVIEW_MARK is on.
+function PreviewPage({ children, className = "", caption }: { children: ReactNode; className?: string; caption: string }) {
+  return (
+    <figure className={className}>
+      <div className="relative shadow-[0_20px_40px_-18px_rgba(20,20,10,.45)]" style={{ containerType: "inline-size" }}>
+        {children}
+        {PREVIEW_MARK && <PreviewTag />}
+      </div>
+      <figcaption className="mt-3 font-mono text-xs font-bold uppercase tracking-[0.12em] text-ink/55">{caption}</figcaption>
+    </figure>
+  );
+}
+
+// Step 1: they tell Santa everything (name, good deed, wish, and optionally a photo, age, pet, hometown).
+// Step 2: they watch their whole video and see every printable page (unmarked unless PREVIEW_MARK).
+// Step 3: tapping download opens Polar's checkout. The clean MP4 and PDF are on the order page,
+// which only shows them once Polar confirms the payment (see app/thank-you and app/api/pdf).
 export default function OrderForm() {
+  const [draftId, setDraftId] = useState<string | null>(null);
   const [kids, setKids] = useState<Kid[]>([emptyKid()]);
+  const [stage, setStage] = useState<"form" | "preview">("form");
   const [active, setActive] = useState(0);
-  const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [view, setView] = useState<"video" | "letter">("video");
   const [previewRef, previewNear] = useNearViewport<HTMLDivElement>();
   const formRef = useRef<HTMLDivElement>(null);
+  const sectionRef = useRef<HTMLDivElement>(null);
+  const { urls: photoUrls, bitmaps, setPhoto, removeAt } = useDraftPhotos(draftId);
 
   const kid = kids[active] ?? kids[0];
   const family = kids.length > 1;
   const price = family ? PRICE.family : PRICE.single;
+  const names = kids.map((k) => k.name.trim()).filter(Boolean);
 
-  // Only the name is typed before checkout, so the preview fills in the rest from the sample.
-  // The sample (Emma) shows off the optional photo with a stand-in. Once they type a name the
-  // preview is theirs, and their own photo is added after checkout.
-  const isSample = !kid.name && active === 0;
-  const samplePhoto = useSamplePhoto(previewNear || view === "letter");
+  const ownPhoto = bitmaps[active] ?? null;
+  const isSample = active === 0 && isBlank(kid) && !ownPhoto;
+  const samplePhoto = useSamplePhoto(isSample && (previewNear || view === "letter"));
+  const previewKid = fillFromSample(kid, active);
 
-  const previewKid: Kid = kid.name
-    ? { ...emptyKid(), name: kid.name, deed: SAMPLE_KID.deed, wish: SAMPLE_KID.wish }
-    : active === 0
-      ? SAMPLE_KID
-      : { ...SAMPLE_KID, name: "Leo", age: "4", deed: "shared your favorite truck with a new friend at preschool", goal: "", wish: "a dinosaur that roars", pet: "" };
+  // Pick up an order in progress (after a reload, or coming back from Polar's checkout).
+  useEffect(() => {
+    const d = loadDraft() ?? startDraft([emptyKid()]);
+    setDraftId(d.id);
+    setKids(d.kids);
+    const back = new URLSearchParams(window.location.search).get("preview") === "1";
+    if (back && !validateKids(d.kids).error) setStage("preview");
+    // Back from checkout with the browser's back button: the page can come from the cache with the button still busy.
+    const onShow = (e: PageTransitionEvent) => e.persisted && setBusy(false);
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
+
+  useEffect(() => {
+    if (draftId && !kids.every(isBlank)) saveDraft({ id: draftId, kids, at: Date.now() });
+  }, [draftId, kids]);
 
   useEffect(() => {
     const el = formRef.current;
@@ -99,9 +205,9 @@ export default function OrderForm() {
     return () => io.disconnect();
   }, []);
 
-  const setName = (i: number, value: string) => {
+  const update = (i: number, key: keyof Kid, value: string) => {
     setError("");
-    setKids((ks) => ks.map((k, j) => (j === i ? { ...k, name: value } : k)));
+    setKids((ks) => ks.map((k, j) => (j === i ? { ...k, [key]: value } : k)));
   };
 
   const addKid = () => {
@@ -114,17 +220,38 @@ export default function OrderForm() {
 
   const removeKid = (i: number) => {
     setKids((ks) => ks.filter((_, j) => j !== i));
+    removeAt(i);
     setActive(0);
   };
 
-  async function checkout() {
-    const { error } = validateKids(kids, { requireDetails: false });
+  const toTop = () => requestAnimationFrame(() => sectionRef.current?.scrollIntoView({ block: "start" }));
+
+  function showPreview() {
+    const { error } = validateKids(kids);
     if (error) {
       setError(error);
       return;
     }
-    if (!EMAIL_RE.test(email.trim())) {
-      setError("Please add your email so we can send your receipt and download link.");
+    setError("");
+    setActive(0);
+    setView("video");
+    setStage("preview");
+    once("AddToCart", () => track("AddToCart", { value: price, currency: "USD", content_type: "product", num_items: 1 }));
+    toTop();
+  }
+
+  function edit() {
+    setStage("form");
+    setError("");
+    history.replaceState(null, "", "/#write");
+    toTop();
+  }
+
+  async function checkout() {
+    const { error } = validateKids(kids);
+    if (error) {
+      setStage("form");
+      setError(error);
       return;
     }
     setBusy(true);
@@ -136,7 +263,7 @@ export default function OrderForm() {
       const res = await fetch("/api/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kids: kids.map((k) => ({ name: k.name })), email: email.trim() }),
+        body: JSON.stringify({ kids, draft: draftId }),
       });
       const data = await res.json();
       if (!res.ok || !data.url) throw new Error(data.error || "Something went wrong.");
@@ -147,99 +274,195 @@ export default function OrderForm() {
     }
   }
 
+  const packLine = family
+    ? `${kids.length} Santa videos, ${kids.length} letters, certificates and envelopes + the Nice List page`
+    : "Santa video + letter, certificate, envelope and the Nice List page";
+
+  if (stage === "preview") {
+    const k = kids[active] ?? kids[0];
+    const downloadLabel = busy ? "Opening the mail slot..." : family ? `Download their videos · $${price}` : `Download ${k.name.trim()}'s video · $${price}`;
+    const unlock = (
+      <div className="rounded-sm border-2 border-ink bg-snow p-5 shadow-[6px_6px_0_var(--color-ink)]">
+        <div className="flex items-end justify-between gap-4">
+          <div>
+            <div className="label text-berry">{family ? `Sibling pack · ${kids.length} children` : "Single pack"}</div>
+            <div className="mt-1 text-[15px] leading-snug text-ink/70">{packLine}</div>
+          </div>
+          <div className="font-display text-4xl leading-none">${price}</div>
+        </div>
+        <button
+          type="button"
+          onClick={checkout}
+          disabled={busy}
+          className="mt-5 w-full rounded-sm bg-berry px-6 py-4 font-mono text-[15px] font-bold uppercase tracking-[0.12em] text-snow transition hover:bg-berry-deep disabled:opacity-60"
+        >
+          {downloadLabel}
+        </button>
+        <p className="mt-2 text-center font-mono text-[11px] text-ink/50">Secure checkout by Polar · US sales tax, if any, is added there</p>
+        {error && (
+          <p role="alert" className="mt-3 text-[15px] text-berry">
+            {error}
+          </p>
+        )}
+        <p className="mt-3 text-center text-[13px] text-ink/55">
+          Right after checkout you come back here to download the video (MP4) and the printable PDF{PREVIEW_MARK ? ", without the preview tag" : ""}.
+        </p>
+      </div>
+    );
+
+    return (
+      <div ref={sectionRef} className="mx-auto max-w-3xl scroll-mt-4">
+        <button type="button" onClick={edit} className="font-mono text-sm font-bold text-ink/60 underline underline-offset-4 hover:text-ink">
+          ← Edit details
+        </button>
+        <div className="label mt-6 text-berry">Your preview is ready</div>
+        <h3 className="mt-2 font-display text-3xl leading-tight sm:text-4xl">Santa&apos;s video for {listNames(names)}</h3>
+        <p className="mt-3 text-lg text-ink/70">Press play with the sound on. This is the whole video, and every printable page is below.</p>
+
+        {family && (
+          <div className="mt-6 flex flex-wrap gap-2">
+            {kids.map((c, i) => (
+              <button
+                key={i}
+                type="button"
+                onClick={() => setActive(i)}
+                className={`rounded-full border-2 px-4 py-1.5 font-mono text-sm font-bold ${i === active ? "border-ink bg-ink text-snow" : "border-ink/25 text-ink/70"}`}
+              >
+                {c.name.trim()}&apos;s video
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="mt-6">
+          <VideoPlayer key={active} kid={k} photo={bitmaps[active] ?? null} watermark={PREVIEW_MARK} posterAt={11.5} />
+        </div>
+
+        <div className="mt-8">{unlock}</div>
+
+        <div className="label mt-14 text-pine-2">{family ? `${k.name.trim()}'s printables` : "And the printables"}</div>
+        <p className="mt-2 text-[15px] text-ink/60">Every page in the PDF, made for {k.name.trim()}. Print them tonight.</p>
+        <div className="mt-6 grid grid-cols-2 items-start gap-x-5 gap-y-8 sm:gap-x-8" onContextMenu={(e) => e.preventDefault()}>
+          <PreviewPage caption="Letter from Santa" className="-rotate-1">
+            <LetterSheet kid={k} variant={active} photo={photoUrls[active] ?? null} />
+          </PreviewPage>
+          <PreviewPage caption="The Nice List, page 1,224" className="rotate-1">
+            <NiceListMini name={k.name.trim()} city={k.city.trim() || "Home Sweet Home"} />
+          </PreviewPage>
+          <PreviewPage caption="Nice List certificate" className="rotate-1">
+            <CertificateMini name={k.name.trim()} year={christmasYear()} photo={photoUrls[active] ?? undefined} />
+          </PreviewPage>
+          <PreviewPage caption="North Pole envelope" className="-rotate-1">
+            <EnvelopeMini name={k.name.trim()} city={k.city.trim() || "The Best House on the Block"} />
+          </PreviewPage>
+        </div>
+
+        <button
+          type="button"
+          onClick={checkout}
+          disabled={busy}
+          className="mt-8 w-full rounded-sm bg-berry px-6 py-4 font-mono text-[15px] font-bold uppercase tracking-[0.12em] text-snow shadow-[5px_5px_0_var(--color-ink)] transition hover:bg-berry-deep disabled:opacity-60"
+        >
+          {downloadLabel}
+        </button>
+      </div>
+    );
+  }
+
+  const optionalInputs = DETAIL_INPUTS.filter((f) => f.optional);
+  const requiredInputs = DETAIL_INPUTS.filter((f) => !f.optional);
+  const firstName = !family ? names[0] ?? "" : "";
+
   return (
-    <div className="grid gap-12 lg:grid-cols-[1.05fr_1fr] lg:gap-16">
+    <div ref={sectionRef} className="grid scroll-mt-4 gap-12 lg:grid-cols-[1.05fr_1fr] lg:gap-16">
       {/* form */}
       <div ref={formRef}>
         <form
           noValidate
           onSubmit={(e) => {
             e.preventDefault();
-            checkout();
+            showPreview();
           }}
-          className="grid gap-y-6"
+          className="grid gap-y-8"
         >
-          {kids.map((k, i) => (
-            <div key={i}>
-              <div className="flex items-baseline justify-between gap-4">
-                <label htmlFor={i === 0 ? "kid-name" : `kid-name-${i}`} className="label text-pine-2">
-                  {family ? `Child ${i + 1} · first name` : "Your child's first name"}
-                </label>
-                {family && (
-                  <button type="button" onClick={() => removeKid(i)} className="font-mono text-xs font-bold text-berry" aria-label={`Remove ${k.name || `child ${i + 1}`}`}>
-                    Remove
-                  </button>
-                )}
-              </div>
-              <input
-                id={i === 0 ? "kid-name" : `kid-name-${i}`}
-                className="field"
-                value={k.name}
-                maxLength={LIMITS.name}
-                autoComplete="off"
-                autoCapitalize="words"
-                enterKeyHint="next"
-                placeholder={SIBLING_PLACEHOLDERS[i]}
-                onFocus={() => {
-                  setActive(i);
-                  formStart();
-                }}
-                onChange={(e) => setName(i, e.target.value)}
-              />
-            </div>
-          ))}
+          {kids.map((k, i) => {
+            const focus = () => {
+              setActive(i);
+              formStart();
+            };
+            return (
+              <fieldset key={i} className={family ? "rounded-sm border-2 border-ink/15 p-4 sm:p-5" : ""}>
+                <legend className="sr-only">About {k.name || `child ${i + 1}`}</legend>
+                <div className="grid grid-cols-2 gap-x-6 gap-y-6">
+                  <div className="col-span-2">
+                    <div className="flex items-baseline justify-between gap-4">
+                      <label htmlFor={i === 0 ? "kid-name" : `kid-name-${i}`} className="label text-pine-2">
+                        {family ? `Child ${i + 1} · first name` : "Your child's first name"}
+                      </label>
+                      {family && (
+                        <button type="button" onClick={() => removeKid(i)} className="font-mono text-xs font-bold text-berry" aria-label={`Remove ${k.name || `child ${i + 1}`}`}>
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      id={i === 0 ? "kid-name" : `kid-name-${i}`}
+                      className="field"
+                      value={k.name}
+                      maxLength={LIMITS.name}
+                      autoComplete="off"
+                      autoCapitalize="words"
+                      enterKeyHint="next"
+                      placeholder={SIBLING_PLACEHOLDERS[i]}
+                      onFocus={focus}
+                      onChange={(e) => update(i, "name", e.target.value)}
+                    />
+                  </div>
+                  {requiredInputs.map((f) => (
+                    <FieldInput key={f.key} f={f} kid={k} i={i} onFocus={focus} onChange={(key, value) => update(i, key, value)} />
+                  ))}
+                  <details className="group col-span-2" open={optionalInputs.some((f) => k[f.key]) || Boolean(photoUrls[i])}>
+                    <summary className="flex cursor-pointer list-none flex-wrap items-baseline gap-x-2 font-mono text-sm font-bold text-berry">
+                      <span className="inline-block transition group-open:rotate-45">+</span>
+                      Add a photo, age, pet or hometown
+                      <span className="font-normal text-ink/45">optional</span>
+                    </summary>
+                    <div className="mt-5 grid grid-cols-2 gap-x-6 gap-y-6">
+                      <div className="col-span-2">
+                        <PhotoPicker name={k.name.trim() || "your child"} url={photoUrls[i] ?? null} onChange={(p) => setPhoto(i, p)} />
+                      </div>
+                      {optionalInputs.map((f) => (
+                        <FieldInput key={f.key} f={f} kid={k} i={i} onFocus={focus} onChange={(key, value) => update(i, key, value)} />
+                      ))}
+                    </div>
+                  </details>
+                </div>
+              </fieldset>
+            );
+          })}
           {kids.length < MAX_KIDS && (
             <button
               type="button"
               onClick={addKid}
-              className="-mt-1 justify-self-start rounded-full border-2 border-dashed border-berry/50 px-4 py-1.5 font-mono text-sm font-bold text-berry hover:border-berry"
+              className="-mt-3 justify-self-start rounded-full border-2 border-dashed border-berry/50 px-4 py-1.5 font-mono text-sm font-bold text-berry hover:border-berry"
             >
               + Add a sibling {kids.length === 1 && <span className="font-normal opacity-75">(+${PRICE.family - PRICE.single})</span>}
             </button>
           )}
-          <label className="block">
-            <span className="label text-pine-2">
-              Your email <span className="ml-2 font-normal normal-case tracking-normal text-ink/45">for your receipt and download link</span>
-            </span>
-            <input
-              className="field"
-              type="email"
-              inputMode="email"
-              autoComplete="email"
-              enterKeyHint="go"
-              value={email}
-              placeholder="you@example.com"
-              onChange={(e) => {
-                setError("");
-                setEmail(e.target.value);
-              }}
-            />
-          </label>
 
-          <div className="mt-4 rounded-sm border-2 border-ink bg-snow p-5 shadow-[6px_6px_0_var(--color-ink)]">
-            <div className="flex items-end justify-between gap-4">
-              <div>
-                <div className="label text-berry">{family ? `Sibling pack · ${kids.length} children` : "Single pack"}</div>
-                <div className="mt-1 text-[15px] leading-snug text-ink/70">
-                  {family ? `${kids.length} Santa videos, ${kids.length} letters, certificates and envelopes + the Nice List page` : "Santa video + letter, certificate, envelope and the Nice List page"}
-                </div>
-              </div>
-              <div className="font-display text-4xl leading-none">${price}</div>
-            </div>
+          <div>
             <button
               type="submit"
-              disabled={busy}
-              className="mt-5 w-full rounded-sm bg-berry px-6 py-4 font-mono text-[15px] font-bold uppercase tracking-[0.14em] text-snow transition hover:bg-berry-deep disabled:opacity-60"
+              className="w-full rounded-sm bg-berry px-6 py-4 font-mono text-[15px] font-bold uppercase tracking-[0.12em] text-snow shadow-[5px_5px_0_var(--color-ink)] transition hover:bg-berry-deep"
             >
-              {busy ? "Opening the mail slot..." : `Send to Santa's desk · $${price}`}
+              {family ? "See their Santa videos" : firstName ? `See ${firstName}'s Santa video` : "See the Santa video"}
             </button>
-            <p className="mt-2 text-center font-mono text-[11px] text-ink/50">Secure checkout by Polar · US sales tax, if any, is added there</p>
             {error && (
               <p role="alert" className="mt-3 text-[15px] text-berry">
                 {error}
               </p>
             )}
-            <p className="mt-3 text-center text-[13px] text-ink/55">Right after checkout, tell Santa their good deed and wish, and add their photo if you like. Then watch and download tonight.</p>
+            <p className="mt-3 text-center text-[14px] text-ink/60">Free preview. You pay ${price} only when you download the video and printables.</p>
           </div>
         </form>
       </div>
@@ -262,10 +485,12 @@ export default function OrderForm() {
           <span className="font-hand text-xl text-berry">updates as you type ↓</span>
         </div>
         {view === "video" ? (
-          <div ref={previewRef}>{previewNear ? <VideoPlayer kid={previewKid} photo={isSample ? samplePhoto : null} watermark posterAt={11.5} /> : <PreviewPlaceholder />}</div>
+          <div ref={previewRef}>
+            {previewNear ? <VideoPlayer kid={previewKid} photo={ownPhoto ?? (isSample ? samplePhoto : null)} watermark={PREVIEW_MARK} posterAt={11.5} /> : <PreviewPlaceholder />}
+          </div>
         ) : (
           <div className="rotate-[1.2deg]">
-            <LetterSheet kid={previewKid} variant={active} watermark photo={isSample ? SAMPLE_PHOTO : null} />
+            <LetterSheet kid={previewKid} variant={active} watermark={PREVIEW_MARK} photo={photoUrls[active] ?? (isSample ? SAMPLE_PHOTO : null)} />
           </div>
         )}
       </div>

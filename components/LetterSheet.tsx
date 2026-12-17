@@ -1,4 +1,5 @@
 import { buildLetter, Kid } from "@/lib/letter";
+import PreviewTag from "./PreviewTag";
 
 // 1pt in the PDF = 100/612 cqw. Keeps the preview faithful to the printed page.
 const pt = (n: number) => `${((n * 100) / 612).toFixed(3)}cqw`;
@@ -74,11 +75,7 @@ export default function LetterSheet({ kid, variant = 0, watermark = false, photo
 
       {photo && <Polaroid src={photo} />}
 
-      {watermark && (
-        <div className="pointer-events-none absolute inset-0 grid place-items-center">
-          <span className="font-display text-berry/10 -rotate-[30deg] select-none" style={{ fontSize: pt(110) }}>PREVIEW</span>
-        </div>
-      )}
+      {watermark && <PreviewTag />}
     </div>
   );
 }

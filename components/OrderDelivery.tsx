@@ -1,35 +1,11 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { DETAIL_FIELDS, hasDetails, Kid, KidDetails, LIMITS } from "@/lib/letter";
+import { DETAIL_FIELDS, hasDetails, Kid, KidDetails } from "@/lib/letter";
+import { clearDraft } from "@/lib/draft";
+import { DETAIL_INPUTS, FieldInput } from "./KidFields";
 import { blobToDataUrl, deletePhoto, loadPhoto, pruneOldPhotos, savePhoto } from "@/lib/photo";
 import OrderVideos from "./OrderVideos";
 import PhotoPicker from "./PhotoPicker";
-
-type FieldDef = { key: keyof KidDetails; label: (name: string) => string; examples: string[]; hint?: string; optional?: boolean; half?: boolean };
-
-// Friendly examples shown as placeholders. Each child gets a different one so siblings don't look copied.
-const FIELDS: FieldDef[] = [
-  {
-    key: "deed",
-    label: (n) => `One good thing ${n} did this year`,
-    examples: ["helped Grandma carry the groceries", "shared a favorite toy with a new friend", "was brave at the doctor's office", "helped set the table every night"],
-    hint: "Write it the way Santa would say it to them. Start with a word like helped, shared, tried or was brave.",
-  },
-  {
-    key: "wish",
-    label: (n) => `What ${n} is wishing for`,
-    examples: ["a sparkly purple bike with a bell", "a dinosaur that roars", "a big box of art supplies", "a telescope to look at the stars"],
-  },
-  { key: "age", label: () => "Age", examples: ["6", "4", "8", "5"], half: true, optional: true },
-  { key: "pet", label: () => "Pet's name", examples: ["Biscuit", "Pickles", "Mittens", "Nugget"], half: true, optional: true },
-  {
-    key: "goal",
-    label: () => "Something they're working on",
-    examples: ["being brave at the dentist", "tying your own shoes", "reading a book before bed", "sharing your toys"],
-    optional: true,
-  },
-  { key: "city", label: () => "Hometown", examples: ["Austin, Texas", "Leeds, England", "Toronto, Ontario", "Denver, Colorado"], optional: true },
-];
 
 const listNames = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0] ?? "your little one");
 
@@ -86,7 +62,7 @@ function DetailsForm({ id, kids: initial, onDone, photoUrls, setPhoto }: { id: s
 
   const update = (i: number, key: keyof KidDetails, value: string) => {
     setError("");
-    setKids((ks) => ks.map((k, j) => (j === i ? { ...k, [key]: key === "age" ? value.replace(/\D/g, "").slice(0, 2) : value } : k)));
+    setKids((ks) => ks.map((k, j) => (j === i ? { ...k, [key]: value } : k)));
   };
 
   async function submit(e: React.FormEvent) {
@@ -131,25 +107,8 @@ function DetailsForm({ id, kids: initial, onDone, photoUrls, setPhoto }: { id: s
             </div>
           )}
           <div className="grid grid-cols-2 gap-x-6 gap-y-6">
-            {FIELDS.map((f) => (
-              <label key={f.key} className={f.half ? "col-span-1" : "col-span-2"}>
-                <span className="label text-pine-2">
-                  {f.label(kid.name)}
-                  {f.optional && <span className="ml-2 font-normal normal-case tracking-normal text-ink/45">optional</span>}
-                </span>
-                <input
-                  name={`${f.key}-${i}`}
-                  className="field"
-                  value={kid[f.key]}
-                  maxLength={LIMITS[f.key]}
-                  inputMode={f.key === "age" ? "numeric" : undefined}
-                  autoComplete="off"
-                  placeholder={`e.g. ${f.examples[i % f.examples.length]}`}
-                  required={!f.optional}
-                  onChange={(e) => update(i, f.key, e.target.value)}
-                />
-                {f.hint && <span className="mt-1.5 block text-[15px] italic leading-snug text-ink/60">{f.hint}</span>}
-              </label>
+            {DETAIL_INPUTS.map((f) => (
+              <FieldInput key={f.key} f={f} kid={kid} i={i} onChange={(key, value) => update(i, key, value)} />
             ))}
             <div className="col-span-2">
               <PhotoPicker name={kid.name} url={photoUrls[i] ?? null} onChange={(p) => setPhoto(i, p)} />
@@ -182,6 +141,9 @@ export default function OrderDelivery({ id, photoKey, kids: initial, tips }: { i
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfError, setPdfError] = useState("");
   const hasPhotos = photos.some(Boolean);
+
+  // Paid: the form on the home page starts fresh next time. The photos stay, keyed by photoKey.
+  useEffect(() => clearDraft(photoKey), [photoKey]);
 
   // With photos, the PDF is built from a POST that carries them; without, it's a plain link as before.
   async function downloadPdf(view: boolean) {

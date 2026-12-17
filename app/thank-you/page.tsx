@@ -4,6 +4,7 @@ import { PRICE } from "@/lib/pixel";
 import PixelPurchase from "@/components/PixelPurchase";
 import { SITE } from "@/lib/site";
 import OrderDelivery from "@/components/OrderDelivery";
+import { DRAFT_ID_RE } from "@/lib/draft";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Your Santa video and letters · Little North Pole", robots: { index: false } };
@@ -70,14 +71,16 @@ export default async function ThankYou({ searchParams }: { searchParams: Promise
   }
 
   const kids = (await kidsFromPurchase(purchase)) ?? [];
+  // Photos added before checkout are kept in this browser under the draft id that rode along in the metadata.
+  const draft = typeof purchase.metadata.draft === "string" && DRAFT_ID_RE.test(purchase.metadata.draft) ? purchase.metadata.draft : null;
 
-  // Details (good deed, wish, ...) are asked for here, after payment. OrderDelivery shows that form
-  // first if they're missing, and only then the video and printables.
+  // Details are filled in before checkout now, so this goes straight to the clean downloads. Orders from
+  // Dec 16 to 17, 2026 carried only names; for those OrderDelivery asks for the rest first.
   return (
     <Shell>
       <PixelPurchase id={purchase.id} value={purchase.productId === PRODUCTS.family ? PRICE.family : PRICE.single} />
       {kids.length ? (
-        <OrderDelivery id={id} photoKey={purchase.checkoutId ?? purchase.id} kids={kids} tips={<ElfTips />} />
+        <OrderDelivery id={id} photoKey={draft ?? purchase.checkoutId ?? purchase.id} kids={kids} tips={<ElfTips />} />
       ) : (
         <>
           <div className="label text-berry">Payment received</div>

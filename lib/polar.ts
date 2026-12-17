@@ -38,11 +38,14 @@ async function polar<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 const FIELDS = Object.keys(LIMITS) as (keyof Kid)[];
 
-// Kids are stored in checkout metadata, one key per field (k0_name, ...). New checkouts only carry names;
-// the other details are added after payment (see saveDetails).
-// so every value stays well under Polar's 500 character limit. Polar copies it to the order. No database needed.
-export async function createCheckout(kids: Kid[], successUrl: string, returnUrl: string, email?: string) {
+// Kids are stored in checkout metadata, one key per field (k0_name, k0_deed, ...), so every value stays
+// well under Polar's 500 character limit (4 children x 7 fields + 3 keys stays under its 50 key limit).
+// Polar copies it to the order. No database needed. Orders placed between Dec 16 and 17, 2026 carried
+// only names and got the rest after payment (see saveDetails), which kidsFromPurchase still reads.
+// `draft` is the browser's id for the order in progress, which keys its photos on the buyer's device.
+export async function createCheckout(kids: Kid[], successUrl: string, returnUrl: string, { email, draft }: { email?: string; draft?: string } = {}) {
   const metadata: Record<string, string> = { app: "little-north-pole", count: String(kids.length) };
+  if (draft) metadata.draft = draft;
   kids.forEach((k, i) => FIELDS.forEach((f) => k[f] && (metadata[`k${i}_${f}`] = k[f])));
   const body: Record<string, unknown> = {
     products: [kids.length > 1 ? PRODUCTS.family : PRODUCTS.single],
@@ -162,15 +165,19 @@ export async function saveDetails(p: Purchase, kids: Kid[]) {
 // before details moved after payment, from the checkout metadata too).
 export async function kidsFromPurchase(p: Purchase): Promise<Kid[] | null> {
   if (p.metadata.app !== "little-north-pole") return null;
-  const extra = await customerMetadata(p);
   const raw: Record<string, unknown>[] = [];
   for (let i = 0; i < MAX_KIDS; i++) {
     const kid: Record<string, unknown> = {};
     FIELDS.forEach((f) => (kid[f] = p.metadata[`k${i}_${f}`] ?? ""));
-    if (!kid.name) continue;
-    const details = p.checkoutId ? decodeDetails(extra[detailKey(p.checkoutId, raw.length)]) : {};
-    Object.entries(details).forEach(([f, v]) => v && (kid[f] = v));
-    raw.push(kid);
+    if (kid.name) raw.push(kid);
+  }
+  // Only orders that carried just names (Dec 16 to 17, 2026) need the details saved on the customer.
+  if (raw.some((k) => !k.deed || !k.wish)) {
+    const extra = await customerMetadata(p);
+    raw.forEach((kid, i) => {
+      const details = p.checkoutId ? decodeDetails(extra[detailKey(p.checkoutId, i)]) : {};
+      Object.entries(details).forEach(([f, v]) => v && (kid[f] = v));
+    });
   }
   const { kids, error } = validateKids(raw, { requireDetails: false });
   if (error) return null;
