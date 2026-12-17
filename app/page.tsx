@@ -6,7 +6,7 @@ import HeroClip from "@/components/HeroClip";
 import StartButton from "@/components/StartButton";
 import { SAMPLE_KID } from "@/lib/letter";
 import { CertificateMini, EnvelopeMini, NiceListMini } from "@/components/PackPages";
-import { SITE } from "@/lib/site";
+import { SAMPLE_PHOTO, SITE } from "@/lib/site";
 
 const INSIDE = [
   {
@@ -89,7 +89,7 @@ export default function Home() {
 
           <div className="relative mx-auto w-full max-w-[560px] lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:max-w-none lg:self-center">
             <div className="settle absolute -bottom-16 -right-6 hidden w-[42%] [--r:8deg] [animation-delay:.35s] lg:block">
-              <LetterSheet kid={SAMPLE_KID} />
+              <LetterSheet kid={SAMPLE_KID} photo={SAMPLE_PHOTO} />
             </div>
             <div className="relative rotate-[-1deg] rounded-md bg-snow p-1.5 shadow-[0_24px_50px_-20px_rgba(0,0,0,.6)] sm:p-2.5">
               <HeroClip />
@@ -142,8 +142,8 @@ export default function Home() {
                       it.kind === "letter" || it.kind === "nicelist" ? "w-[74%]" : "w-full"
                     }`}
                   >
-                    {it.kind === "letter" && <LetterSheet kid={SAMPLE_KID} />}
-                    {it.kind === "certificate" && <CertificateMini />}
+                    {it.kind === "letter" && <LetterSheet kid={SAMPLE_KID} photo={SAMPLE_PHOTO} />}
+                    {it.kind === "certificate" && <CertificateMini photo={SAMPLE_PHOTO} />}
                     {it.kind === "nicelist" && <NiceListMini />}
                     {it.kind === "envelope" && <EnvelopeMini />}
                   </div>

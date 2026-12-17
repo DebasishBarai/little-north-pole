@@ -1,4 +1,5 @@
 import { renderPack } from "@/lib/pdf";
+import { samplePhoto } from "@/lib/fonts.generated";
 import { hasDetails, Kid, SAMPLE_KID } from "@/lib/letter";
 import { getPurchase, kidsFromPurchase } from "@/lib/polar";
 
@@ -44,7 +45,7 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
 
   if (url.searchParams.get("sample") === "1") {
-    const bytes = await renderPack([SAMPLE_KID], { sample: true });
+    const bytes = await renderPack([SAMPLE_KID], { sample: true, photos: [Uint8Array.from(Buffer.from(samplePhoto, "base64"))] });
     return pdfResponse(bytes, "Little-North-Pole-Sample.pdf", true);
   }
 
