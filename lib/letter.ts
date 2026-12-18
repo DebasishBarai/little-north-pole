@@ -95,6 +95,15 @@ export function validateKids(raw: unknown, { requireDetails = true } = {}): { ki
 
 const lowerFirst = (s: string) => (s ? s[0].toLowerCase() + s.slice(1) : s);
 
+// Used wherever a good deed or wish is missing (the free preview can open with just a name).
+export const DEFAULT_DEED = "were kind to the people around you";
+export const DEFAULT_WISH = "something very special";
+export const withDefaults = (kid: Kid): Kid => ({
+  ...kid,
+  deed: kid.deed.trim() || DEFAULT_DEED,
+  wish: kid.wish.trim() || DEFAULT_WISH,
+});
+
 export type LetterContent = {
   greeting: string;
   paragraphs: string[];
@@ -105,8 +114,8 @@ export type LetterContent = {
 // Three variants so siblings never get identical letters.
 export function buildLetter(kid: Kid, variant = 0): LetterContent {
   const name = kid.name || "Little One";
-  const deed = lowerFirst(kid.deed) || "were kind to the people around you";
-  const wish = lowerFirst(kid.wish) || "something very special";
+  const deed = lowerFirst(kid.deed) || DEFAULT_DEED;
+  const wish = lowerFirst(kid.wish) || DEFAULT_WISH;
   const city = kid.city || "your town";
   const age = kid.age ? Number(kid.age) : 0;
   const v = ((variant % 3) + 3) % 3;

@@ -8,8 +8,8 @@ export const DETAIL_INPUTS: FieldDef[] = [
   {
     key: "deed",
     label: (n) => `One good thing ${n} did this year`,
-    examples: ["helped Grandma carry the groceries", "shared a favorite toy with a new friend", "was brave at the doctor's office", "helped set the table every night"],
-    hint: "Write it the way Santa would say it to them. Start with a word like helped, shared, tried or was brave.",
+    examples: ["helped Grandma carry the groceries", "shared a favorite toy with a new friend", "were brave at the doctor's office", "helped set the table every night"],
+    hint: "Pick an idea or write your own, the way Santa would say it to them: helped, shared, tried or were brave.",
   },
   {
     key: "wish",
@@ -65,5 +65,38 @@ export function FieldInput({
       {f.hint && <span className="mt-1.5 block text-[15px] italic leading-snug text-ink/60">{f.hint}</span>}
       {children}
     </label>
+  );
+}
+
+// The good deed and wish start filled with one of these ideas, rotated by child so siblings differ.
+// Tapping a chip swaps the field to that idea; the field stays editable.
+export type IdeaKey = "deed" | "wish";
+export const ideasFor = (key: IdeaKey) => DETAIL_INPUTS.find((f) => f.key === key)!.examples;
+export const ideaFor = (key: IdeaKey, i: number) => {
+  const list = ideasFor(key);
+  return list[i % list.length];
+};
+
+export function IdeaChips({ ideaKey, value, onPick }: { ideaKey: IdeaKey; value: string; onPick: (idea: string) => void }) {
+  const current = value.trim().toLowerCase();
+  return (
+    <div className="mt-2.5 flex flex-wrap gap-2" role="group" aria-label={ideaKey === "deed" ? "Good deed ideas" : "Wish ideas"}>
+      {ideasFor(ideaKey).map((idea) => {
+        const on = idea.toLowerCase() === current;
+        return (
+          <button
+            key={idea}
+            type="button"
+            aria-pressed={on}
+            onClick={() => onPick(idea)}
+            className={`rounded-full border-2 px-3 py-1 text-left text-[14px] leading-snug transition ${
+              on ? "border-pine-2 bg-pine-2 text-snow" : "border-ink/20 text-ink/75 hover:border-ink/50"
+            }`}
+          >
+            {idea}
+          </button>
+        );
+      })}
+    </div>
   );
 }
