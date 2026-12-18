@@ -6,7 +6,10 @@ import { Kid, MAX_KIDS, sanitizeKid } from "./letter";
 const KEY = "lnp_draft";
 const KEEP_DAYS = 30;
 
-export type Draft = { id: string; kids: Kid[]; at: number };
+// ok[i] says whether the parent picked or typed child i's good deed and wish themselves. They start
+// pre-filled with an idea, and Download asks them to confirm any they haven't touched.
+export type Confirmed = { deed: boolean; wish: boolean };
+export type Draft = { id: string; kids: Kid[]; at: number; ok?: Confirmed[] };
 
 export const DRAFT_ID_RE = /^[A-Za-z0-9-]{8,40}$/;
 
@@ -23,7 +26,10 @@ export function loadDraft(): Draft | null {
     if (!raw || typeof raw.id !== "string" || !DRAFT_ID_RE.test(raw.id) || !Array.isArray(raw.kids)) return null;
     if (Date.now() - (raw.at ?? 0) > KEEP_DAYS * 864e5) return null;
     const kids = raw.kids.slice(0, MAX_KIDS).map(sanitizeKid);
-    return { id: raw.id, kids: kids.length ? kids : [sanitizeKid({})], at: raw.at ?? Date.now() };
+    const ok = Array.isArray(raw.ok)
+      ? raw.ok.slice(0, MAX_KIDS).map((c) => ({ deed: Boolean(c?.deed), wish: Boolean(c?.wish) }))
+      : undefined;
+    return { id: raw.id, kids: kids.length ? kids : [sanitizeKid({})], at: raw.at ?? Date.now(), ok };
   } catch {
     return null;
   }

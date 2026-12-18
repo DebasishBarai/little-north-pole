@@ -5,9 +5,9 @@ import LetterSheet from "./LetterSheet";
 import PhotoPicker from "./PhotoPicker";
 import { CertificateMini, EnvelopeMini, NiceListMini } from "./PackPages";
 import PreviewTag from "./PreviewTag";
-import { DETAIL_INPUTS, FieldInput } from "./KidFields";
-import { christmasYear, emptyKid, Kid, LIMITS, MAX_KIDS, SAMPLE_KID, validateKids } from "@/lib/letter";
-import { loadDraft, saveDraft, startDraft } from "@/lib/draft";
+import { DETAIL_INPUTS, FieldInput, IdeaChips, ideaFor, type IdeaKey } from "./KidFields";
+import { christmasYear, emptyKid, Kid, LIMITS, MAX_KIDS, SAMPLE_KID, validateKids, withDefaults } from "@/lib/letter";
+import { loadDraft, saveDraft, startDraft, type Confirmed } from "@/lib/draft";
 import { deletePhoto, loadPhoto, savePhoto } from "@/lib/photo";
 import { once, PRICE, track, trackCustom } from "@/lib/pixel";
 import { PREVIEW_MARK, SAMPLE_PHOTO } from "@/lib/site";
@@ -139,13 +139,23 @@ function useDraftPhotos(draftId: string | null) {
 const SIBLING_PLACEHOLDERS = ["Emma", "Leo", "Ava", "Noah"];
 const SAMPLE_SIBLING: Kid = { ...SAMPLE_KID, name: "Leo", age: "4", deed: "shared your favorite truck with a new friend at preschool", goal: "", wish: "a dinosaur that roars", pet: "" };
 const listNames = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0] ?? "your little one");
-const isBlank = (k: Kid) => !Object.values(k).some((v) => v.trim());
 
-// While they type, the live preview fills the gaps (name, good deed, wish) from the sample.
-function fillFromSample(k: Kid, i: number): Kid {
-  if (i === 0 && isBlank(k)) return SAMPLE_KID;
+// A new child starts with a good deed and wish idea already filled in (rotated, so siblings differ),
+// so the whole preview can open as soon as their first name is typed.
+const startKid = (i: number): Kid => ({ ...emptyKid(), deed: ideaFor("deed", i), wish: ideaFor("wish", i) });
+const unconfirmed = (): Confirmed => ({ deed: false, wish: false });
+// Has the parent put anything of their own in? The pre-filled ideas don't count until they pick or type.
+const hasOwnInput = (k: Kid, c?: Confirmed) =>
+  Boolean(
+    k.name.trim() || k.age.trim() || k.goal.trim() || k.pet.trim() || k.city.trim() || (c?.deed && k.deed.trim()) || (c?.wish && k.wish.trim())
+  );
+const isConfirmed = (k: Kid, c?: Confirmed) => Boolean(c?.deed && c?.wish && k.deed.trim() && k.wish.trim());
+
+// While they type, the live preview shows the sample until they start, then fills a missing name from it.
+function fillFromSample(k: Kid, i: number, c?: Confirmed): Kid {
+  if (i === 0 && !hasOwnInput(k, c)) return SAMPLE_KID;
   const s = i === 0 ? SAMPLE_KID : SAMPLE_SIBLING;
-  return { ...k, name: k.name.trim() || s.name, deed: k.deed.trim() || s.deed, wish: k.wish.trim() || s.wish };
+  return { ...withDefaults(k), name: k.name.trim() || s.name };
 }
 
 // One printable page in the preview, with the small preview tag when PREVIEW_MARK is on.
@@ -161,13 +171,21 @@ function PreviewPage({ children, className = "", caption }: { children: ReactNod
   );
 }
 
-// Step 1: they tell Santa everything (name, good deed, wish, and optionally a photo, age, pet, hometown).
+// Step 1: they type a first name (the good deed and wish come pre-filled with ideas to keep or change,
+// plus optionally a photo, age, pet, hometown).
 // Step 2: they watch their whole video and see every printable page (unmarked unless PREVIEW_MARK).
-// Step 3: tapping download opens Polar's checkout. The clean MP4 and PDF are on the order page,
+// Step 3: tapping download asks them to confirm any good deed or wish they haven't picked or typed,
+// then opens Polar's checkout. The clean MP4 and PDF are on the order page,
 // which only shows them once Polar confirms the payment (see app/thank-you and app/api/pdf).
 export default function OrderForm() {
   const [draftId, setDraftId] = useState<string | null>(null);
-  const [kids, setKids] = useState<Kid[]>([emptyKid()]);
+  const [kids, setKids] = useState<Kid[]>([startKid(0)]);
+  const [ok, setOk] = useState<Confirmed[]>([unconfirmed()]);
+  // Children whose good deed and wish are being confirmed above Download (fixed when asked, so a block
+  // doesn't vanish mid-edit).
+  const [confirming, setConfirming] = useState<number[]>([]);
+  const [confirmError, setConfirmError] = useState("");
+  const confirmRef = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<"form" | "preview">("form");
   const [active, setActive] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -184,17 +202,25 @@ export default function OrderForm() {
   const names = kids.map((k) => k.name.trim()).filter(Boolean);
 
   const ownPhoto = bitmaps[active] ?? null;
-  const isSample = active === 0 && isBlank(kid) && !ownPhoto;
+  const isSample = active === 0 && !hasOwnInput(kid, ok[active]) && !ownPhoto;
   const samplePhoto = useSamplePhoto(isSample && (previewNear || view === "letter"));
-  const previewKid = fillFromSample(kid, active);
+  const previewKid = fillFromSample(kid, active, ok[active]);
 
   // Pick up an order in progress (after a reload, or coming back from Polar's checkout).
   useEffect(() => {
-    const d = loadDraft() ?? startDraft([emptyKid()]);
+    const saved = loadDraft();
+    const d = saved ?? startDraft([startKid(0)]);
     setDraftId(d.id);
-    setKids(d.kids);
+    // Drafts from before the ideas were pre-filled: what they typed counts as confirmed, gaps get an idea.
+    const restoredOk = !saved
+      ? [unconfirmed()]
+      : d.ok && d.ok.length === d.kids.length
+        ? d.ok
+        : d.kids.map((k) => ({ deed: Boolean(k.deed.trim()), wish: Boolean(k.wish.trim()) }));
+    setKids(d.kids.map((k, i) => ({ ...k, deed: k.deed || ideaFor("deed", i), wish: k.wish || ideaFor("wish", i) })));
+    setOk(restoredOk);
     const back = new URLSearchParams(window.location.search).get("preview") === "1";
-    if (back && !validateKids(d.kids).error) setStage("preview");
+    if (back && !validateKids(d.kids, { requireDetails: false }).error) setStage("preview");
     // Back from checkout with the browser's back button: the page can come from the cache with the button still busy.
     const onShow = (e: PageTransitionEvent) => e.persisted && setBusy(false);
     window.addEventListener("pageshow", onShow);
@@ -202,8 +228,8 @@ export default function OrderForm() {
   }, []);
 
   useEffect(() => {
-    if (draftId && !kids.every(isBlank)) saveDraft({ id: draftId, kids, at: Date.now() });
-  }, [draftId, kids]);
+    if (draftId && kids.some((k, i) => hasOwnInput(k, ok[i]))) saveDraft({ id: draftId, kids, at: Date.now(), ok });
+  }, [draftId, kids, ok]);
 
   useEffect(() => {
     const el = formRef.current;
@@ -223,27 +249,33 @@ export default function OrderForm() {
 
   const update = (i: number, key: keyof Kid, value: string) => {
     setError("");
+    setConfirmError("");
     setKids((ks) => ks.map((k, j) => (j === i ? { ...k, [key]: value } : k)));
+    // Typing in, or picking, a good deed or wish counts as the parent's own choice.
+    if (key === "deed" || key === "wish") setOk((cs) => cs.map((c, j) => (j === i ? { ...c, [key]: true } : c)));
   };
 
   const addKid = () => {
     if (kids.length >= MAX_KIDS) return;
     const i = kids.length;
-    setKids((ks) => [...ks, emptyKid()]);
+    setKids((ks) => [...ks, startKid(i)]);
+    setOk((cs) => [...cs, unconfirmed()]);
     setActive(i);
     requestAnimationFrame(() => document.getElementById(`kid-name-${i}`)?.focus());
   };
 
   const removeKid = (i: number) => {
     setKids((ks) => ks.filter((_, j) => j !== i));
+    setOk((cs) => cs.filter((_, j) => j !== i));
     removeAt(i);
     setActive(0);
   };
 
   const toTop = () => requestAnimationFrame(() => sectionRef.current?.scrollIntoView({ block: "start" }));
 
+  // Only first names are needed to watch: a missing good deed or wish plays with a friendly default.
   function showPreview() {
-    const { error } = validateKids(kids);
+    const { error } = validateKids(kids, { requireDetails: false });
     if (error) {
       setError(error);
       return;
@@ -259,15 +291,33 @@ export default function OrderForm() {
   function edit() {
     setStage("form");
     setError("");
+    setConfirming([]);
+    setConfirmError("");
     history.replaceState(null, "", "/#write");
     toTop();
   }
 
-  async function checkout() {
+  async function checkout(confirmedNow = false) {
+    const names = validateKids(kids, { requireDetails: false });
+    if (names.error) {
+      setStage("form");
+      setError(names.error);
+      return;
+    }
+    // Any good deed or wish still on its pre-filled idea (or emptied) is confirmed above Download first.
+    const todo = kids.map((k, i) => i).filter((i) => !isConfirmed(kids[i], ok[i]));
+    if (!confirmedNow && todo.length) {
+      setConfirming(todo);
+      setConfirmError("");
+      setActive(todo[0]);
+      setView("video");
+      setStage("preview");
+      requestAnimationFrame(() => requestAnimationFrame(() => confirmRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })));
+      return;
+    }
     const { error } = validateKids(kids);
     if (error) {
-      setStage("form");
-      setError(error);
+      setConfirmError(error);
       return;
     }
     setBusy(true);
@@ -291,15 +341,30 @@ export default function OrderForm() {
     }
   }
 
-  const ready = !validateKids(kids).error;
+  function confirmAndDownload() {
+    const { error } = validateKids(confirming.map((i) => kids[i]));
+    if (error) {
+      setConfirmError(error);
+      return;
+    }
+    setOk((cs) => cs.map((c, i) => (confirming.includes(i) ? { deed: true, wish: true } : c)));
+    setConfirming([]);
+    checkout(true);
+  }
+
+  // The Download card shows once every child has a first name.
+  const ready = !validateKids(kids, { requireDetails: false }).error;
+
+  const optionalInputs = DETAIL_INPUTS.filter((f) => f.optional);
+  const requiredInputs = DETAIL_INPUTS.filter((f) => !f.optional);
 
   const packLine = family
     ? `${kids.length} Santa videos, ${kids.length} letters, certificates and envelopes + the Nice List page`
     : "Santa video + letter, certificate, envelope and the Nice List page";
 
   // One purchase covers the video(s) and every printable page, so the button just says Download.
-  // The card shows on the preview page, and on the form under the live preview once every required
-  // field is filled, so they can buy without opening the preview first.
+  // The card shows on the preview page, and on the form under the live preview once every
+  // child has a first name, so they can buy without opening the preview first.
   const downloadLabel = busy ? "Opening the mail slot..." : "Download";
   const unlock = (
     <div className="rounded-sm border-2 border-ink bg-snow p-5 shadow-[6px_6px_0_var(--color-ink)]">
@@ -312,7 +377,7 @@ export default function OrderForm() {
       </div>
       <button
         type="button"
-        onClick={checkout}
+        onClick={() => checkout()}
         disabled={busy}
         className="mt-5 w-full rounded-sm bg-berry px-6 py-4 font-mono text-[15px] font-bold uppercase tracking-[0.12em] text-snow transition hover:bg-berry-deep disabled:opacity-60"
       >
@@ -357,8 +422,46 @@ export default function OrderForm() {
         )}
 
         <div className="mt-6">
-          <VideoPlayer key={active} kid={k} photo={bitmaps[active] ?? null} watermark={PREVIEW_MARK} posterAt={11.5} />
+          <VideoPlayer key={active} kid={withDefaults(k)} photo={bitmaps[active] ?? null} watermark={PREVIEW_MARK} posterAt={11.5} />
         </div>
+
+        {confirming.length > 0 && (
+          <div ref={confirmRef} className="mt-8 scroll-mt-4 rounded-sm border-2 border-berry bg-snow p-5 shadow-[6px_6px_0_var(--color-berry)]">
+            <div className="label text-berry">One last look before you download</div>
+            <div className="mt-4 grid gap-y-8">
+              {confirming.map((i) => {
+                const c = kids[i];
+                const name = c.name.trim();
+                return (
+                  <div key={i} className="grid grid-cols-2 gap-x-6 gap-y-6">
+                    <p className="col-span-2 font-display text-2xl leading-tight">
+                      Is this right for {name}? <span className="block text-lg text-ink/65">Santa will say it in the video.</span>
+                    </p>
+                    {requiredInputs.map((f) => (
+                      <div key={f.key} className="col-span-2">
+                        <FieldInput f={f} kid={c} i={i} onFocus={() => setActive(i)} onChange={(key, value) => update(i, key, value)} />
+                        <IdeaChips ideaKey={f.key as IdeaKey} value={c[f.key]} onPick={(idea) => (setActive(i), update(i, f.key, idea))} />
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={confirmAndDownload}
+              disabled={busy}
+              className="mt-6 w-full rounded-sm bg-berry px-6 py-4 font-mono text-[15px] font-bold uppercase tracking-[0.12em] text-snow transition hover:bg-berry-deep disabled:opacity-60"
+            >
+              {busy ? "Opening the mail slot..." : "Yes, looks good"}
+            </button>
+            {confirmError && (
+              <p role="alert" className="mt-3 text-[15px] text-berry">
+                {confirmError}
+              </p>
+            )}
+          </div>
+        )}
 
         <div className="mt-8">{unlock}</div>
 
@@ -381,7 +484,7 @@ export default function OrderForm() {
 
         <button
           type="button"
-          onClick={checkout}
+          onClick={() => checkout()}
           disabled={busy}
           className="mt-8 w-full rounded-sm bg-berry px-6 py-4 font-mono text-[15px] font-bold uppercase tracking-[0.12em] text-snow shadow-[5px_5px_0_var(--color-ink)] transition hover:bg-berry-deep disabled:opacity-60"
         >
@@ -394,8 +497,6 @@ export default function OrderForm() {
     );
   }
 
-  const optionalInputs = DETAIL_INPUTS.filter((f) => f.optional);
-  const requiredInputs = DETAIL_INPUTS.filter((f) => !f.optional);
   const firstName = !family ? names[0] ?? "" : "";
 
   return (
@@ -442,9 +543,13 @@ export default function OrderForm() {
                       onFocus={focus}
                       onChange={(e) => update(i, "name", e.target.value)}
                     />
+                    {i === 0 && <span className="mt-1.5 block text-[15px] italic leading-snug text-ink/60">Their name is all you need to watch the video.</span>}
                   </div>
                   {requiredInputs.map((f) => (
-                    <FieldInput key={f.key} f={f} kid={k} i={i} onFocus={focus} onChange={(key, value) => update(i, key, value)} />
+                    <div key={f.key} className="col-span-2">
+                      <FieldInput f={f} kid={k} i={i} onFocus={focus} onChange={(key, value) => update(i, key, value)} />
+                      <IdeaChips ideaKey={f.key as IdeaKey} value={k[f.key]} onPick={(idea) => (focus(), update(i, f.key, idea))} />
+                    </div>
                   ))}
                   <details className="group col-span-2" open={optionalInputs.some((f) => k[f.key]) || Boolean(photoUrls[i])}>
                     <summary className="flex cursor-pointer list-none flex-wrap items-baseline gap-x-2 font-mono text-sm font-bold text-berry">

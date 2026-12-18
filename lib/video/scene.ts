@@ -1,7 +1,7 @@
 // Deterministic Santa video: draw(ctx, t) renders the frame at time t (seconds).
 // The same function drives live playback and offline MP4 export.
 import type { Kid } from "../letter";
-import { christmasYear, NICE_LIST_NAMES } from "../letter";
+import { christmasYear, DEFAULT_DEED, DEFAULT_WISH, NICE_LIST_NAMES } from "../letter";
 
 export const W = 1280;
 export const H = 720;
@@ -1127,7 +1127,7 @@ function sceneSanta(ctx: Ctx, t: number, kid: Kid) {
 export type DrawOpts = { watermark?: boolean; brand?: string; photo?: CanvasImageSource | null };
 
 export function draw(ctx: Ctx, t: number, kid: Kid, opts: DrawOpts = {}) {
-  const k: Kid = { ...kid, name: kid.name || "Little One", deed: kid.deed || "were kind to the people around you", wish: kid.wish || "something very special" };
+  const k: Kid = { ...kid, name: kid.name || "Little One", deed: kid.deed || DEFAULT_DEED, wish: kid.wish || DEFAULT_WISH };
   ctx.save();
   ctx.textBaseline = "alphabetic";
   if (t < T.book) sceneIntro(ctx, t, k);
