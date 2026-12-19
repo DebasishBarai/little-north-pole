@@ -1,11 +1,11 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 
-// Light first screen: the WebP poster (12 KB) paints right away and is the LCP image.
-// The 11 second muted sample clip (128 KB, with the sample photo on the Nice List and elf report) only starts downloading after the page has loaded,
+// Light first screen: the WebP poster (3D Santa waving, about 21 KB) paints right away and is the LCP image.
+// The 11 second muted 3D sample clip (about 265 KB, with the sample photo on the Nice List and elf report) only starts downloading after the page has loaded,
 // and never on Save-Data, 2G or reduced-motion, where the poster stays.
 const POSTER = "/sample/santa-poster.webp";
-const CLIP = "/sample/santa-sample.mp4";
+const CLIP = "/video/3d/hero.mp4"; // downloaded at build time by scripts/fetch-clips.mjs
 
 type Conn = { saveData?: boolean; effectiveType?: string };
 
