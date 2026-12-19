@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Kid } from "@/lib/letter";
 import { draw, DURATION, H, W, loadVideoFonts } from "@/lib/video/scene";
 import { startSoundtrack } from "@/lib/video/audio";
+import { pauseClips, seekClipsTo, syncClips } from "@/lib/video/clips";
 
 type Props = { kid: Kid; photo?: ImageBitmap | null; watermark?: boolean; allowDownload?: boolean; posterAt?: number; className?: string };
 
@@ -36,18 +37,30 @@ export default function VideoPlayer({ kid, photo = null, watermark = false, allo
 
   // poster frame (and live updates while paused)
   useEffect(() => {
-    if (state !== "playing") paint(state === "ended" ? DURATION - 1.3 : posterAt);
+    if (state === "playing") return;
+    const t = state === "ended" ? DURATION - 1.3 : posterAt;
+    paint(t);
+    // once the 3D clip for that moment has the right frame, draw it again with the clip
+    let live = true;
+    seekClipsTo(t, 8000).then(() => live && paint(t));
+    return () => {
+      live = false;
+    };
   }, [kid, photo, paint, posterAt, state, fontsReady, canvasKey]);
 
   // debug hook for screenshots: window.dispatchEvent(new CustomEvent("np-seek", { detail: 12 }))
   useEffect(() => {
-    const h = (e: Event) => paint(Number((e as CustomEvent).detail) || 0);
+    const h = (e: Event) => {
+      const t = Number((e as CustomEvent).detail) || 0;
+      seekClipsTo(t).then(() => paint(t));
+    };
     window.addEventListener("np-seek", h);
     return () => window.removeEventListener("np-seek", h);
   }, [paint]);
 
   const stop = useCallback(() => {
     cancelAnimationFrame(rafRef.current);
+    pauseClips();
     soundRef.current?.stop();
     soundRef.current = null;
     acRef.current?.close().catch(() => {});
@@ -114,6 +127,7 @@ export default function VideoPlayer({ kid, photo = null, watermark = false, allo
         setTime(DURATION);
         return;
       }
+      syncClips(Math.max(0, t));
       paint(Math.max(0, t));
       setTime(t);
       rafRef.current = requestAnimationFrame(tick);

@@ -5,6 +5,7 @@ import { Muxer, ArrayBufferTarget } from "mp4-muxer";
 import type { Kid } from "../letter";
 import { draw, DURATION, FPS, H, W, loadVideoFonts } from "./scene";
 import { scheduleSoundtrack, startSoundtrack } from "./audio";
+import { pauseClips, seekClipsTo, syncClips } from "./clips";
 
 export { loadVideoFonts };
 
@@ -78,6 +79,7 @@ async function exportWebCodecs(kid: Kid, photo: Photo, onProgress: Progress, vcf
   const total = Math.round(DURATION * FPS);
   for (let i = 0; i < total; i++) {
     if (videoErr) throw videoErr;
+    await seekClipsTo(i / FPS);
     draw(ctx, i / FPS, kid, { photo });
     const frame = new VideoFrame(canvas, { timestamp: Math.round((i * 1e6) / FPS), duration: Math.round(1e6 / FPS) });
     venc.encode(frame, { keyFrame: i % (FPS * 2) === 0 });
@@ -116,6 +118,7 @@ async function exportRealtime(kid: Kid, photo: Photo, onProgress: Progress) {
     const tick = () => {
       sound.pump();
       const t = ac.currentTime - start;
+      syncClips(Math.max(0, Math.min(DURATION, t)));
       draw(ctx, Math.max(0, Math.min(DURATION, t)), kid, { photo });
       onProgress(Math.min(0.99, t / DURATION), "Recording in real time (keep this tab open)...");
       if (t >= DURATION + 0.2) return resolve();
@@ -124,6 +127,7 @@ async function exportRealtime(kid: Kid, photo: Photo, onProgress: Progress) {
     requestAnimationFrame(tick);
   });
   sound.stop();
+  pauseClips();
   rec.stop();
   await done;
   await ac.close();
