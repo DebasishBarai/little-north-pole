@@ -1603,8 +1603,8 @@ function scene3dSleigh(ctx: Ctx, t: number, kid: Kid) {
   backdrop(ctx, 4);
   shade(ctx, 0, 130, 0.3);
   caption(ctx, "Santa's sleigh is on its way!", 62, prog(u, 0.3, 0.9), { size: 42 });
-  // a little sign over the child's house
-  const hx = 1050, hy = 420;
+  // a little sign over the child's house: the house on the left, where the reindeer are heading
+  const hx = 205, hy = 585;
   const p = back(prog(u, 1.6, 2.3));
   if (p > 0) {
     ctx.save();
@@ -1640,8 +1640,8 @@ function scene3dSleigh(ctx: Ctx, t: number, kid: Kid) {
     ctx.restore();
   }
   drawLottie(ctx, "twinkle", u - 2.4, hx + 120, hy - 70, 56, { loop: true });
-  glow(ctx, 1055, 600, 240, "#ffd36b", 0.35 * prog(u, 6.6, 7.4));
-  burstAt(ctx, u - 7.0, 1055, 560, 520, 16);
+  glow(ctx, hx, 660, 240, "#ffd36b", 0.35 * prog(u, 6.6, 7.4));
+  burstAt(ctx, u - 7.0, hx, 640, 480, 16);
 }
 
 function scene3dSanta(ctx: Ctx, t: number, kid: Kid) {
