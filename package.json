@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "node scripts/gen-fonts.mjs && next dev",
-    "build": "node scripts/gen-fonts.mjs && next build",
+    "dev": "node scripts/gen-fonts.mjs && node scripts/fetch-clips.mjs && next dev",
+    "build": "node scripts/gen-fonts.mjs && node scripts/fetch-clips.mjs && next build",
     "start": "next start",
     "sample": "tsx scripts/sample.ts",
     "fonts": "node scripts/gen-fonts.mjs"

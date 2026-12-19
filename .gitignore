@@ -5,3 +5,6 @@ node_modules
 *.tsbuildinfo
 next-env.d.ts
 lib/fonts.generated.ts
+
+# 3D scene clips are downloaded at build time (scripts/fetch-clips.mjs)
+/public/video/3d/*.mp4
