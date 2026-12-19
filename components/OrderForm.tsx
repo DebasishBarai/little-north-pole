@@ -6,7 +6,7 @@ import PhotoPicker from "./PhotoPicker";
 import { CertificateMini, EnvelopeMini, NiceListMini } from "./PackPages";
 import PreviewTag from "./PreviewTag";
 import { DETAIL_INPUTS, FieldInput, IdeaChips, ideaFor, type IdeaKey } from "./KidFields";
-import { christmasYear, emptyKid, Kid, LIMITS, MAX_KIDS, SAMPLE_KID, validateKids, withDefaults } from "@/lib/letter";
+import { christmasYear, EMAIL_RE, emptyKid, Kid, LIMITS, MAX_KIDS, SAMPLE_KID, validateKids, withDefaults } from "@/lib/letter";
 import { loadDraft, saveDraft, startDraft, type Confirmed } from "@/lib/draft";
 import { deletePhoto, loadPhoto, savePhoto } from "@/lib/photo";
 import { once, PRICE, track, trackCustom } from "@/lib/pixel";
@@ -190,6 +190,10 @@ export default function OrderForm() {
   const [active, setActive] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Optional. Sent once to our checkout route, which hands it to Polar so its checkout opens with the
+  // email already filled in. Kept only in this page's memory, not saved in the draft.
+  const [email, setEmail] = useState("");
+  const [emailError, setEmailError] = useState("");
   const [view, setView] = useState<"video" | "letter">("video");
   const [previewRef, previewNear] = useNearViewport<HTMLDivElement>();
   const formRef = useRef<HTMLDivElement>(null);
@@ -320,6 +324,19 @@ export default function OrderForm() {
       setConfirmError(error);
       return;
     }
+    const mail = email.trim();
+    if (mail && !EMAIL_RE.test(mail)) {
+      setEmailError("That email doesn't look right. Fix it, or leave it empty and type it at checkout.");
+      // After the next paint: the confirm block above the field may be closing and would shift it.
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          const field = document.getElementById("buyer-email");
+          field?.scrollIntoView({ block: "center" });
+          field?.focus({ preventScroll: true });
+        })
+      );
+      return;
+    }
     setBusy(true);
     setError("");
     // Fire as soon as the buyer commits, so the pixel request is already out while
@@ -330,7 +347,7 @@ export default function OrderForm() {
       const res = await fetch("/api/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kids, draft: draftId }),
+        body: JSON.stringify({ kids, draft: draftId, email: mail || undefined }),
       });
       const data = await res.json();
       if (!res.ok || !data.url) throw new Error(data.error || "Something went wrong.");
@@ -375,6 +392,40 @@ export default function OrderForm() {
         </div>
         <div className="font-display text-4xl leading-none">${price}</div>
       </div>
+      <label htmlFor="buyer-email" className="label mt-5 block text-pine-2">
+        Your email <span className="font-normal normal-case tracking-normal text-ink/45">for your receipt</span>
+      </label>
+      <input
+        id="buyer-email"
+        type="email"
+        inputMode="email"
+        autoComplete="email"
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        enterKeyHint="go"
+        maxLength={254}
+        className="field"
+        placeholder="you@example.com"
+        value={email}
+        aria-invalid={Boolean(emailError)}
+        aria-describedby={emailError ? "buyer-email-error" : undefined}
+        onChange={(e) => {
+          setEmail(e.target.value);
+          setEmailError("");
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            checkout();
+          }
+        }}
+      />
+      {emailError && (
+        <p id="buyer-email-error" role="alert" className="mt-1.5 text-[14px] text-berry">
+          {emailError}
+        </p>
+      )}
       <button
         type="button"
         onClick={() => checkout()}
