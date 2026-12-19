@@ -190,8 +190,8 @@ export default function OrderForm() {
   const [active, setActive] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  // Optional. Sent once to our checkout route, which hands it to Polar so its checkout opens with the
-  // email already filled in. Kept only in this page's memory, not saved in the draft.
+  // Required before Download. Sent once to our checkout route, which hands it to Polar so its checkout
+  // opens with the email already filled in. Kept only in this page's memory, not saved in the draft.
   const [email, setEmail] = useState("");
   const [emailError, setEmailError] = useState("");
   const [view, setView] = useState<"video" | "letter">("video");
@@ -308,6 +308,20 @@ export default function OrderForm() {
       setError(names.error);
       return;
     }
+    // The email is required, and checked first so they fix it next to the button they tapped.
+    const mail = email.trim();
+    if (!mail || !EMAIL_RE.test(mail)) {
+      setEmailError(mail ? "That email doesn't look right. Please check it." : "Please enter your email. Your receipt goes there.");
+      // After the next paint: the confirm block above the field may be closing and would shift it.
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          const field = document.getElementById("buyer-email");
+          field?.scrollIntoView({ block: "center" });
+          field?.focus({ preventScroll: true });
+        })
+      );
+      return;
+    }
     // Any good deed or wish still on its pre-filled idea (or emptied) is confirmed above Download first.
     const todo = kids.map((k, i) => i).filter((i) => !isConfirmed(kids[i], ok[i]));
     if (!confirmedNow && todo.length) {
@@ -324,19 +338,6 @@ export default function OrderForm() {
       setConfirmError(error);
       return;
     }
-    const mail = email.trim();
-    if (mail && !EMAIL_RE.test(mail)) {
-      setEmailError("That email doesn't look right. Fix it, or leave it empty and type it at checkout.");
-      // After the next paint: the confirm block above the field may be closing and would shift it.
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => {
-          const field = document.getElementById("buyer-email");
-          field?.scrollIntoView({ block: "center" });
-          field?.focus({ preventScroll: true });
-        })
-      );
-      return;
-    }
     setBusy(true);
     setError("");
     // Fire as soon as the buyer commits, so the pixel request is already out while
@@ -347,7 +348,7 @@ export default function OrderForm() {
       const res = await fetch("/api/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kids, draft: draftId, email: mail || undefined }),
+        body: JSON.stringify({ kids, draft: draftId, email: mail }),
       });
       const data = await res.json();
       if (!res.ok || !data.url) throw new Error(data.error || "Something went wrong.");
@@ -398,6 +399,8 @@ export default function OrderForm() {
       <input
         id="buyer-email"
         type="email"
+        required
+        aria-required="true"
         inputMode="email"
         autoComplete="email"
         autoCapitalize="none"
