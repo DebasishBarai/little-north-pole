@@ -1603,46 +1603,43 @@ function scene3dSleigh(ctx: Ctx, t: number, kid: Kid) {
   backdrop(ctx, 4);
   shade(ctx, 0, 130, 0.3);
   caption(ctx, "Santa's sleigh is on its way!", 62, prog(u, 0.3, 0.9), { size: 42 });
-  // a little sign over the child's house, which the sleigh is flying toward
-  const hx = 1045, hy = 345;
-  // it pops up as the sleigh sets off and steps aside before the reindeer fly past it
-  const p = back(prog(u, 1.6, 2.3)) * (1 - easeInOut(prog(u, 5.0, 5.6)));
+  // the camera follows the sleigh, so the label sits in a corner rather than pinned to the house
+  const hx = 1045;
+  const p = back(prog(u, 1.4, 2.1));
   if (p > 0.01) {
-    ctx.save();
-    ctx.translate(hx, hy);
-    ctx.scale(p, p);
     const city = kid.city || "your house";
+    const line2 = `${kid.name}'s house`;
+    ctx.save();
     ctx.font = F.hand(34, 700);
-    const s1 = fitFont(ctx, city, (s) => F.hand(s, 700), 34, 300);
+    const s1 = fitFont(ctx, city, (s) => F.hand(s, 700), 36, 320);
     ctx.font = F.hand(s1, 700);
     const w1 = ctx.measureText(city).width;
-    ctx.font = F.hand(26);
-    const line2 = `${kid.name}'s house`;
-    const w = Math.max(w1, ctx.measureText(line2).width) + 44;
+    ctx.font = F.hand(28);
+    const w = Math.max(w1, ctx.measureText(line2).width, 150) + 48;
+    const bx = 40, by = 560, bh = 122;
+    ctx.translate(bx, by + bh / 2);
+    ctx.scale(p, p);
+    ctx.translate(0, -bh / 2);
     ctx.fillStyle = "rgba(0,0,0,.3)";
-    roundRect(ctx, -w / 2 + 4, -62, w, 86, 14);
+    roundRect(ctx, 5, 6, w, bh, 16);
     ctx.fill();
     ctx.fillStyle = C.paper;
-    roundRect(ctx, -w / 2, -66, w, 86, 14);
+    roundRect(ctx, 0, 0, w, bh, 16);
     ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(-12, 19);
-    ctx.lineTo(12, 19);
-    ctx.lineTo(0, 38);
-    ctx.closePath();
-    ctx.fill();
-    ctx.textAlign = "center";
+    ctx.textAlign = "left";
+    ctx.fillStyle = C.green;
+    ctx.font = F.mono(16);
+    ctx.fillText("NEXT STOP", 24, 30);
     ctx.fillStyle = C.berry;
     ctx.font = F.hand(s1, 700);
-    ctx.fillText(city, 0, -28);
+    ctx.fillText(city, 24, 70);
     ctx.fillStyle = C.ink;
-    ctx.font = F.hand(26);
-    ctx.fillText(line2, 0, 6);
+    ctx.font = F.hand(28);
+    ctx.fillText(line2, 24, 104);
     ctx.restore();
   }
-  if (u < 5.0) drawLottie(ctx, "twinkle", u - 2.4, hx + 120, hy - 70, 56, { loop: true });
-  glow(ctx, hx, 540, 260, "#ffd36b", 0.35 * prog(u, 6.6, 7.4));
-  burstAt(ctx, u - 7.0, hx, 470, 520, 16);
+  drawLottie(ctx, "twinkle", u - 2.2, 40 + 18, 560, 52, { loop: true });
+  glow(ctx, hx - 120, 520, 280, "#ffd36b", 0.3 * prog(u, 6.6, 7.4));
 }
 
 function scene3dSanta(ctx: Ctx, t: number, kid: Kid) {
