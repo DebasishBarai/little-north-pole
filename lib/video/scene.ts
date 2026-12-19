@@ -1616,10 +1616,10 @@ function scene3dSleigh(ctx: Ctx, t: number, kid: Kid) {
     const w1 = ctx.measureText(city).width;
     ctx.font = F.hand(28);
     const w = Math.max(w1, ctx.measureText(line2).width, 150) + 48;
-    const bx = 40, by = 560, bh = 122;
-    ctx.translate(bx, by + bh / 2);
+    const bh = 122, bx = W - 40 - w, by = 580;
+    ctx.translate(bx + w, by + bh / 2);
     ctx.scale(p, p);
-    ctx.translate(0, -bh / 2);
+    ctx.translate(-w, -bh / 2);
     ctx.fillStyle = "rgba(0,0,0,.3)";
     roundRect(ctx, 5, 6, w, bh, 16);
     ctx.fill();
@@ -1638,7 +1638,7 @@ function scene3dSleigh(ctx: Ctx, t: number, kid: Kid) {
     ctx.fillText(line2, 24, 104);
     ctx.restore();
   }
-  drawLottie(ctx, "twinkle", u - 2.2, 40 + 18, 560, 52, { loop: true });
+  drawLottie(ctx, "twinkle", u - 2.2, W - 58, 580, 52, { loop: true });
   glow(ctx, hx - 120, 520, 280, "#ffd36b", 0.3 * prog(u, 6.6, 7.4));
 }
 
