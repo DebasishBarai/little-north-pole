@@ -1,7 +1,7 @@
 import LetterSheet from "@/components/LetterSheet";
 import OrderForm from "@/components/OrderForm";
 import Snow from "@/components/Snow";
-import Countdown from "@/components/Countdown";
+import Countdown, { DeliveryLine } from "@/components/Countdown";
 import HeroClip from "@/components/HeroClip";
 import StartButton from "@/components/StartButton";
 import { SAMPLE_KID } from "@/lib/letter";
@@ -112,7 +112,7 @@ export default function Home() {
             <div className="mt-8 flex items-center gap-6">
               <Countdown className="-rotate-12 text-gold-light/90" />
               <div className="text-[16px] leading-snug text-snow/70">
-                <p>No shipping, no waiting, no &ldquo;arrives Dec 27&rdquo;.</p>
+                <DeliveryLine />
                 <a href="/api/pdf?sample=1" target="_blank" className="mt-2 inline-block font-mono text-sm font-bold uppercase tracking-[0.12em] text-snow/80 underline decoration-gold-light/60 underline-offset-[6px] hover:text-snow">
                   Sample printables (PDF)
                 </a>
