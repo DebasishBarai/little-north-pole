@@ -68,17 +68,20 @@ export async function createCheckout(
   };
   if (ip) body.customer_ip_address = ip;
   const create = (b: Record<string, unknown>) => polar<NewCheckout>("/checkouts/", { method: "POST", body: JSON.stringify(b) });
-  if (!email) return create(body);
-  try {
-    return await create({ ...body, customer_email: email });
-  } catch (e) {
-    // Polar rejects emails it thinks can't receive mail (typos like gmial.com, reserved domains).
-    // Don't lose the buyer: open the checkout without it and let them type it on Polar's page.
-    if (e instanceof PolarError && e.status === 422 && e.message.includes("customer_email")) {
-      console.warn("Polar rejected customer_email, retrying without it");
-      return create(body);
+  // The email, price and IP are extras. If Polar refuses one, open the checkout without it, so the buyer
+  // isn't lost: it rejects emails it thinks can't receive mail (typos like gmial.com, reserved domains), and
+  // without our price it uses the one in its catalog. The checkout page always shows Polar's own total.
+  let attempt: Record<string, unknown> = email ? { ...body, customer_email: email } : body;
+  for (let tries = 0; ; tries++) {
+    try {
+      return await create(attempt);
+    } catch (e) {
+      if (!(e instanceof PolarError && e.status === 422) || tries === 2) throw e;
+      const { customer_email, prices, customer_ip_address, ...rest } = attempt;
+      const badEmail = customer_email !== undefined && e.message.includes("customer_email");
+      console.warn(`Polar rejected ${badEmail ? "customer_email" : "the price or IP"}, retrying without it: ${e.message}`);
+      attempt = badEmail ? { ...rest, prices, customer_ip_address } : { ...rest, customer_email };
     }
-    throw e;
   }
 }
 
