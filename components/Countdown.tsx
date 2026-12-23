@@ -23,7 +23,7 @@ export default function Countdown({ className = "" }: { className?: string }) {
       <div className="absolute inset-[5px] rounded-full border border-current opacity-70" />
       <div>
         <div className={small}>CHRISTMAS</div>
-        <div className={small}>IS{d === 0 ? "" : " IN"}</div>
+        <div className={small}>{d === 0 ? "IS" : "IN"}</div>
         <div className={`font-display leading-[1.1] ${d === 0 ? "text-[17px]" : "text-[26px]"}`}>{d === 0 ? "today!" : (d ?? "--")}</div>
         {d !== 0 && <div className={small}>{d === 1 ? "DAY" : "DAYS"}</div>}
       </div>
