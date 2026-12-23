@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import { NextResponse } from "next/server";
 import { EMAIL_RE, validateKids } from "@/lib/letter";
 import { DRAFT_ID_RE } from "@/lib/draft";
@@ -11,6 +12,12 @@ function origin(req: Request) {
   const host = h.get("x-forwarded-host") ?? h.get("host");
   const proto = h.get("x-forwarded-proto") ?? "https";
   return `${proto}://${host}`;
+}
+
+// Set by Vercel. The first address is the visitor's own.
+function visitor(req: Request) {
+  const ip = (req.headers.get("x-real-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "").trim();
+  return { ip: isIP(ip) ? ip : undefined, country: req.headers.get("x-vercel-ip-country") };
 }
 
 export async function POST(req: Request) {
@@ -32,10 +39,12 @@ export async function POST(req: Request) {
   // Keys the photos kept in the buyer's browser, so the order page finds them after payment.
   const draft = typeof body.draft === "string" && DRAFT_ID_RE.test(body.draft) ? body.draft : undefined;
   const base = origin(req);
+  const { ip, country } = visitor(req);
   try {
-    const checkout = await createCheckout(kids, `${base}/thank-you?checkout_id={CHECKOUT_ID}`, `${base}/?preview=1#write`, { email, draft });
+    const checkout = await createCheckout(kids, `${base}/thank-you?checkout_id={CHECKOUT_ID}`, `${base}/?preview=1#write`, { email, draft, ip });
     if (!checkout.url) throw new Error("No checkout url");
-    return NextResponse.json({ url: checkout.url });
+    // secret opens our own checkout page (/checkout); url is Polar's page for the same order, kept as a fallback.
+    return NextResponse.json({ url: checkout.url, secret: checkout.client_secret ?? null, sandbox: process.env.POLAR_ENV === "sandbox", country });
   } catch (e) {
     console.error(e);
     return NextResponse.json({ error: "Could not start checkout. Please try again." }, { status: 502 });

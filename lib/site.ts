@@ -1,9 +1,9 @@
 // Stand-in photo for the sample child (Emma): an AI-generated, made-up child, not a real person.
 export const SAMPLE_PHOTO = "/sample/emma-photo.jpg";
 
-// The free preview before payment shows the real video and every printable page, unmarked.
-// Set to true to add a small "Preview" tag to them. Paid downloads never have it.
-export const PREVIEW_MARK = false;
+// The free preview before payment shows the real video and every printable page with "PREVIEW" repeated
+// across them. Set to false to show them unmarked. Paid downloads never have it.
+export const PREVIEW_MARK = true;
 
 export const SITE = {
   name: "Little North Pole",

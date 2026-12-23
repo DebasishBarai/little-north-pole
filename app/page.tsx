@@ -107,7 +107,7 @@ export default function Home() {
             </StartButton>
 
             <p className="mt-8 max-w-xl text-lg leading-relaxed text-snow/80 sm:text-xl">
-              Tell us one kind thing they did and what they&apos;re wishing for. Santa&apos;s video says their name, their good deed and their wish, plus a letter, Nice List certificate and envelope to print tonight.
+              Tell us one kind thing they did and what they&apos;re wishing for. Santa&apos;s video shows their name, their good deed and their wish, plus a letter, Nice List certificate and envelope to print tonight.
             </p>
             <div className="mt-8 flex items-center gap-6">
               <Countdown className="-rotate-12 text-gold-light/90" />

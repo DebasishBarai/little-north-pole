@@ -1,3 +1,4 @@
+import { PRICE } from "./pixel";
 import { DETAIL_FIELDS, Kid, KidDetails, LIMITS, MAX_KIDS, validateKids } from "./letter";
 
 const BASE = process.env.POLAR_ENV === "sandbox" ? "https://sandbox-api.polar.sh/v1" : "https://api.polar.sh/v1";
@@ -43,28 +44,44 @@ const FIELDS = Object.keys(LIMITS) as (keyof Kid)[];
 // Polar copies it to the order. No database needed. Orders placed between Dec 16 and 17, 2026 carried
 // only names and got the rest after payment (see saveDetails), which kidsFromPurchase still reads.
 // `draft` is the browser's id for the order in progress, which keys its photos on the buyer's device.
-export async function createCheckout(kids: Kid[], successUrl: string, returnUrl: string, { email, draft }: { email?: string; draft?: string } = {}) {
+// `ip` is the buyer's address: without it Polar sees our server's, and can't tell which country they are in.
+export type NewCheckout = { id: string; url: string; client_secret?: string };
+export async function createCheckout(
+  kids: Kid[],
+  successUrl: string,
+  returnUrl: string,
+  { email, draft, ip }: { email?: string; draft?: string; ip?: string } = {}
+): Promise<NewCheckout> {
   const metadata: Record<string, string> = { app: "little-north-pole", count: String(kids.length) };
   if (draft) metadata.draft = draft;
   kids.forEach((k, i) => FIELDS.forEach((f) => k[f] && (metadata[`k${i}_${f}`] = k[f])));
+  const family = kids.length > 1;
+  const product = family ? PRODUCTS.family : PRODUCTS.single;
   const body: Record<string, unknown> = {
-    products: [kids.length > 1 ? PRODUCTS.family : PRODUCTS.single],
+    products: [product],
+    // The price on the site is the whole price. Polar's default adds sales tax on top for US buyers, so $14
+    // turned into $15.24 on the payment page. "inclusive" takes the tax out of our share instead.
+    prices: { [product]: [{ amount_type: "fixed", price_currency: "usd", price_amount: (family ? PRICE.family : PRICE.single) * 100, tax_behavior: "inclusive" }] },
     success_url: successUrl,
     return_url: returnUrl,
     metadata,
   };
-  const create = (b: Record<string, unknown>) => polar<{ id: string; url: string }>("/checkouts/", { method: "POST", body: JSON.stringify(b) });
-  if (!email) return create(body);
-  try {
-    return await create({ ...body, customer_email: email });
-  } catch (e) {
-    // Polar rejects emails it thinks can't receive mail (typos like gmial.com, reserved domains).
-    // Don't lose the buyer: open the checkout without it and let them type it on Polar's page.
-    if (e instanceof PolarError && e.status === 422 && e.message.includes("customer_email")) {
-      console.warn("Polar rejected customer_email, retrying without it");
-      return create(body);
+  if (ip) body.customer_ip_address = ip;
+  const create = (b: Record<string, unknown>) => polar<NewCheckout>("/checkouts/", { method: "POST", body: JSON.stringify(b) });
+  // The email, price and IP are extras. If Polar refuses one, open the checkout without it, so the buyer
+  // isn't lost: it rejects emails it thinks can't receive mail (typos like gmial.com, reserved domains), and
+  // without our price it uses the one in its catalog. The checkout page always shows Polar's own total.
+  let attempt: Record<string, unknown> = email ? { ...body, customer_email: email } : body;
+  for (let tries = 0; ; tries++) {
+    try {
+      return await create(attempt);
+    } catch (e) {
+      if (!(e instanceof PolarError && e.status === 422) || tries === 2) throw e;
+      const { customer_email, prices, customer_ip_address, ...rest } = attempt;
+      const badEmail = customer_email !== undefined && e.message.includes("customer_email");
+      console.warn(`Polar rejected ${badEmail ? "customer_email" : "the price or IP"}, retrying without it: ${e.message}`);
+      attempt = badEmail ? { ...rest, prices, customer_ip_address } : { ...rest, customer_email };
     }
-    throw e;
   }
 }
 

@@ -22,7 +22,7 @@ export default function Terms() {
       <h2>Payment</h2>
       <p>
         Orders are processed by Polar (polar.sh), which acts as the merchant of record and handles payment, invoicing and applicable sales taxes. Prices are shown in US dollars before
-        checkout.
+        checkout and include any sales tax.
       </p>
 
       <h2>Delivery</h2>
