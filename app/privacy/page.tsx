@@ -25,7 +25,8 @@ export default function Privacy() {
           <b>Your email address</b>, used for your receipt and to help you find your order again.
         </li>
         <li>
-          <b>Payment information</b>, which is entered on and handled by our payment provider, Polar (polar.sh). We never see or store your card details.
+          <b>Payment information</b>, which goes from your browser straight to our payment provider, Polar (polar.sh), and its card processor, Stripe. Card details are typed into a
+          secure form run by Stripe on our checkout page. We never see or store them. We also pass Polar your IP address, so it can tell your country for sales tax.
         </li>
         <li>
           <b>Basic, anonymous usage data</b> such as pages visited, collected by Vercel Web Analytics (no cookies) and by the Ship or Die hackathon traffic checker, which counts

@@ -1,5 +1,5 @@
 // The order in progress, kept only in this browser (localStorage), so the form survives a reload or a
-// trip to Polar's checkout and back. The id also keys the draft's photos in IndexedDB (lib/photo.ts)
+// trip to checkout and back. The id also keys the draft's photos in IndexedDB (lib/photo.ts)
 // and travels in the checkout metadata, so the order page finds the same photos after payment.
 import { Kid, MAX_KIDS, sanitizeKid } from "./letter";
 

@@ -822,21 +822,25 @@ export function draw(ctx: Ctx, t: number, kid: Kid, opts: DrawOpts = {}) {
     ctx.fillRect(0, 0, W, H);
   }
 
-  // Small "Preview" tag in the top right corner of the free preview. Paid exports never draw it.
+  // "PREVIEW" repeated diagonally over the free preview, so a screen recording isn't the real thing.
+  // Paid exports never draw it. Light letters with a dark edge, to show on snow and night sky alike.
   if (opts.watermark) {
     ctx.save();
-    ctx.font = F.mono(20);
+    ctx.translate(W / 2, H / 2);
+    ctx.rotate(-0.42);
+    ctx.font = F.mono(64);
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    const label = "PREVIEW";
-    const w = ctx.measureText(label).width + 28;
-    const x = W - 24 - w, y = 22, h = 34;
-    ctx.fillStyle = "rgba(5,12,20,.45)";
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, 17);
-    ctx.fill();
-    ctx.fillStyle = "rgba(255,255,255,.8)";
-    ctx.fillText(label, x + w / 2, y + h / 2 + 1);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(5,12,20,.16)";
+    ctx.fillStyle = "rgba(255,255,255,.26)";
+    for (let row = -3; row <= 3; row++) {
+      for (let col = -2; col <= 2; col++) {
+        const x = col * 440 + (row % 2 ? 220 : 0), y = row * 170;
+        ctx.strokeText("PREVIEW", x, y);
+        ctx.fillText("PREVIEW", x, y);
+      }
+    }
     ctx.restore();
   }
   if (opts.brand) {

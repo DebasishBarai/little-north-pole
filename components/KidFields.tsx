@@ -9,7 +9,7 @@ export const DETAIL_INPUTS: FieldDef[] = [
     key: "deed",
     label: (n) => `One good thing ${n} did this year`,
     examples: ["helped Grandma carry the groceries", "shared a favorite toy with a new friend", "were brave at the doctor's office", "helped set the table every night"],
-    hint: "Pick an idea or write your own, the way Santa would say it to them: helped, shared, tried or were brave.",
+    hint: "Pick an idea or write your own, the way Santa would write it to them: helped, shared, tried or were brave.",
   },
   {
     key: "wish",

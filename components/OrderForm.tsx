@@ -4,9 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import LetterSheet from "./LetterSheet";
 import PhotoPicker from "./PhotoPicker";
 import { CertificateMini, EnvelopeMini, NiceListMini } from "./PackPages";
-import PreviewTag from "./PreviewTag";
+import PreviewMark from "./PreviewMark";
 import { DETAIL_INPUTS, FieldInput, IdeaChips, ideaFor, type IdeaKey } from "./KidFields";
 import { christmasYear, EMAIL_RE, emptyKid, Kid, LIMITS, MAX_KIDS, SAMPLE_KID, validateKids, withDefaults } from "@/lib/letter";
+import { saveSession } from "@/lib/checkout";
 import { loadDraft, saveDraft, startDraft, type Confirmed } from "@/lib/draft";
 import { deletePhoto, loadPhoto, savePhoto } from "@/lib/photo";
 import { once, PRICE, track, trackCustom } from "@/lib/pixel";
@@ -158,13 +159,13 @@ function fillFromSample(k: Kid, i: number, c?: Confirmed): Kid {
   return { ...withDefaults(k), name: k.name.trim() || s.name };
 }
 
-// One printable page in the preview, with the small preview tag when PREVIEW_MARK is on.
+// One printable page in the preview, with the preview watermark when PREVIEW_MARK is on.
 function PreviewPage({ children, className = "", caption }: { children: ReactNode; className?: string; caption: string }) {
   return (
     <figure className={className}>
       <div className="relative shadow-[0_20px_40px_-18px_rgba(20,20,10,.45)]" style={{ containerType: "inline-size" }}>
         {children}
-        {PREVIEW_MARK && <PreviewTag />}
+        {PREVIEW_MARK && <PreviewMark />}
       </div>
       <figcaption className="mt-3 font-mono text-xs font-bold uppercase tracking-[0.12em] text-ink/55">{caption}</figcaption>
     </figure>
@@ -175,7 +176,7 @@ function PreviewPage({ children, className = "", caption }: { children: ReactNod
 // plus optionally a photo, age, pet, hometown).
 // Step 2: they watch their whole video and see every printable page (unmarked unless PREVIEW_MARK).
 // Step 3: tapping download asks them to confirm any good deed or wish they haven't picked or typed,
-// then opens Polar's checkout. The clean MP4 and PDF are on the order page,
+// then opens our checkout page (app/checkout). The clean MP4 and PDF are on the order page,
 // which only shows them once Polar confirms the payment (see app/thank-you and app/api/pdf).
 export default function OrderForm() {
   const [draftId, setDraftId] = useState<string | null>(null);
@@ -190,7 +191,7 @@ export default function OrderForm() {
   const [active, setActive] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  // Required before Download. Sent once to our checkout route, which hands it to Polar so its checkout
+  // Required before Download. Sent once to our checkout route, which hands it to Polar so the checkout page
   // opens with the email already filled in. Kept only in this page's memory, not saved in the draft.
   const [email, setEmail] = useState("");
   const [emailError, setEmailError] = useState("");
@@ -210,7 +211,7 @@ export default function OrderForm() {
   const samplePhoto = useSamplePhoto(isSample && (previewNear || view === "letter"));
   const previewKid = fillFromSample(kid, active, ok[active]);
 
-  // Pick up an order in progress (after a reload, or coming back from Polar's checkout).
+  // Pick up an order in progress (after a reload, or coming back from checkout).
   useEffect(() => {
     const saved = loadDraft();
     const d = saved ?? startDraft([startKid(0)]);
@@ -352,7 +353,15 @@ export default function OrderForm() {
       });
       const data = await res.json();
       if (!res.ok || !data.url) throw new Error(data.error || "Something went wrong.");
-      window.location.href = data.url;
+      const own = typeof data.secret === "string" && saveSession({ secret: data.secret, url: data.url, sandbox: Boolean(data.sandbox), country: data.country ?? null });
+      if (own) {
+        // So the browser's back button returns to their preview, not an empty form.
+        history.replaceState(null, "", "/?preview=1#write");
+        window.location.href = "/checkout";
+      } else {
+        // No storage in this browser: Polar's own page needs none.
+        window.location.href = data.url;
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
       setBusy(false);
@@ -380,10 +389,11 @@ export default function OrderForm() {
     ? `${kids.length} Santa videos, ${kids.length} letters, certificates and envelopes + the Nice List page`
     : "Santa video + letter, certificate, envelope and the Nice List page";
 
-  // One purchase covers the video(s) and every printable page, so the button just says Download.
+  // One purchase covers the video(s) and every printable page. The button names the price, because the
+  // next page asks for a card and a bare "Download" made that a surprise.
   // The card shows on the preview page, and on the form under the live preview once every
   // child has a first name, so they can buy without opening the preview first.
-  const downloadLabel = busy ? "Opening the mail slot..." : "Download";
+  const downloadLabel = busy ? "Opening secure payment..." : `Pay $${price} and download`;
   const unlock = (
     <div className="rounded-sm border-2 border-ink bg-snow p-5 shadow-[6px_6px_0_var(--color-ink)]">
       <div className="flex items-end justify-between gap-4">
@@ -437,14 +447,20 @@ export default function OrderForm() {
       >
         {downloadLabel}
       </button>
-      <p className="mt-2 text-center font-mono text-[11px] text-ink/50">Secure checkout by Polar · US sales tax, if any, is added there</p>
+      <p className="mt-3 text-center text-[15px] text-ink/75">
+        Not happy with it? Full refund within 14 days.{" "}
+        <a href="/refund" target="_blank" className="underline underline-offset-2 hover:text-ink">
+          Refund policy
+        </a>
+      </p>
+      <p className="mt-2 text-center font-mono text-[11px] text-ink/50">Secure card payment on the next page · Tax included</p>
       {error && (
         <p role="alert" className="mt-3 text-[15px] text-berry">
           {error}
         </p>
       )}
       <p className="mt-3 text-center text-[13px] text-ink/55">
-        Right after checkout you come back here to download the video (MP4) and the printable PDF{PREVIEW_MARK ? ", without the preview tag" : ""}.
+        Right after checkout you come back here to download the video (MP4) and the printable PDF{PREVIEW_MARK ? ", with no watermark" : ""}.
       </p>
     </div>
   );
@@ -458,7 +474,7 @@ export default function OrderForm() {
         </button>
         <div className="label mt-6 text-berry">Your preview is ready</div>
         <h3 className="mt-2 font-display text-3xl leading-tight sm:text-4xl">Santa&apos;s video for {listNames(names)}</h3>
-        <p className="mt-3 text-lg text-ink/70">Press play with the sound on. This is the whole video, and every printable page is below.</p>
+        <p className="mt-3 text-lg text-ink/70">Press play with the sound on. This is the whole video, and every printable page is below.{PREVIEW_MARK && " The Preview watermark is gone from the ones you download."}</p>
 
         {family && (
           <div className="mt-6 flex flex-wrap gap-2">
@@ -489,7 +505,7 @@ export default function OrderForm() {
                 return (
                   <div key={i} className="grid grid-cols-2 gap-x-6 gap-y-6">
                     <p className="col-span-2 font-display text-2xl leading-tight">
-                      Is this right for {name}? <span className="block text-lg text-ink/65">Santa will say it in the video.</span>
+                      Is this right for {name}? <span className="block text-lg text-ink/65">It shows on screen in the video, and in the letter.</span>
                     </p>
                     {requiredInputs.map((f) => (
                       <div key={f.key} className="col-span-2">
@@ -507,7 +523,7 @@ export default function OrderForm() {
               disabled={busy}
               className="mt-6 w-full rounded-sm bg-berry px-6 py-4 font-mono text-[15px] font-bold uppercase tracking-[0.12em] text-snow transition hover:bg-berry-deep disabled:opacity-60"
             >
-              {busy ? "Opening the mail slot..." : "Yes, looks good"}
+              {busy ? "Opening secure payment..." : `Looks good, pay $${price}`}
             </button>
             {confirmError && (
               <p role="alert" className="mt-3 text-[15px] text-berry">
